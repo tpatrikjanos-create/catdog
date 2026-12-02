@@ -227,10 +227,55 @@ object Fire {
     }
 }
 
-/** Push küldése a többieknek a fontosnap.hu-n futó kis küldőn keresztül (a kulcs csak a szerveren van). */
+/** Push küldése közvetlenül a telefonról (FCM HTTP v1), az appba épített szolgáltatásfiókkal (res/raw/sa.json). */
 object Push {
-    const val RELAY = "https://fontosnap.hu/catdog/push.php"
-    private const val RELAY_KEY = "f923023a8d34ff1e18155fe50875e4b0"
+    @Volatile private var accessToken: String? = null
+    @Volatile private var expires = 0L
+    @Volatile var lastErr = ""
+
+    private fun b64(b: ByteArray): String = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+
+    private fun sa(ctx: Context): JSONObject =
+        JSONObject(ctx.resources.openRawResource(R.raw.sa).bufferedReader().use { it.readText() })
+
+    private fun token(sa: JSONObject): String? {
+        val cached = accessToken
+        if (cached != null && System.currentTimeMillis() < expires) return cached
+        return try {
+            val now = System.currentTimeMillis() / 1000
+            val header = b64("{\"alg\":\"RS256\",\"typ\":\"JWT\"}".toByteArray())
+            val claim = JSONObject()
+                .put("iss", sa.getString("client_email"))
+                .put("scope", "https://www.googleapis.com/auth/firebase.messaging")
+                .put("aud", "https://oauth2.googleapis.com/token")
+                .put("iat", now)
+                .put("exp", now + 3600)
+            val unsigned = header + "." + b64(claim.toString().toByteArray())
+            val pem = sa.getString("private_key")
+                .replace("-----BEGIN PRIVATE KEY-----", "")
+                .replace("-----END PRIVATE KEY-----", "")
+                .replace(Regex("\\s"), "")
+            val key = java.security.KeyFactory.getInstance("RSA").generatePrivate(java.security.spec.PKCS8EncodedKeySpec(Base64.decode(pem, Base64.DEFAULT)))
+            val sig = java.security.Signature.getInstance("SHA256withRSA")
+            sig.initSign(key)
+            sig.update(unsigned.toByteArray())
+            val jwt = unsigned + "." + b64(sig.sign())
+            val (code, body) = Net.http(
+                "POST", "https://oauth2.googleapis.com/token",
+                "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=$jwt",
+                mapOf("Content-Type" to "application/x-www-form-urlencoded")
+            )
+            if (code != 200) { lastErr = "Google bejelentkezés hiba ($code): " + body.take(300); return null }
+            val o = JSONObject(body)
+            val t = o.getString("access_token")
+            accessToken = t
+            expires = System.currentTimeMillis() + (o.optLong("expires_in", 3600) - 120) * 1000
+            t
+        } catch (e: Exception) {
+            lastErr = "Kulcs hiba: " + e.javaClass.simpleName + " " + e.message
+            null
+        }
+    }
 
     private fun log(ctx: Context, s: String) {
         val t = SimpleDateFormat("MM.dd HH:mm:ss", Locale("hu")).format(Date())
@@ -241,6 +286,9 @@ object Push {
         if (tokens.length() == 0) { log(ctx, "A másik telefon még nem regisztrált (nincs token)"); return }
         thread {
             try {
+                val sa = sa(ctx)
+                val project = sa.getString("project_id")
+                val at = token(sa) ?: run { log(ctx, lastErr); return@thread }
                 val d = JSONObject()
                 val keys = data.keys()
                 while (keys.hasNext()) {
@@ -253,9 +301,21 @@ object Push {
                     }
                     d.put(key, data.opt(k)?.toString() ?: "")
                 }
-                val body = JSONObject().put("key", RELAY_KEY).put("tokens", tokens).put("data", d)
-                val (code, resp) = Net.http("POST", RELAY, body.toString())
-                log(ctx, if (code == 200) "OK ✓ " + resp.take(200) else "HIBA $code: " + resp.take(300))
+                val results = StringBuilder()
+                for (i in 0 until tokens.length()) {
+                    val msg = JSONObject().put(
+                        "message", JSONObject()
+                            .put("token", tokens.getString(i))
+                            .put("data", d)
+                            .put("android", JSONObject().put("priority", "high"))
+                    )
+                    val (code, body) = Net.http(
+                        "POST", "https://fcm.googleapis.com/v1/projects/$project/messages:send", msg.toString(),
+                        mapOf("Authorization" to "Bearer $at", "Content-Type" to "application/json; charset=utf-8")
+                    )
+                    results.append(if (code == 200) "OK ✓ " else "HIBA $code: " + body.take(300) + " ")
+                }
+                log(ctx, results.toString().trim())
             } catch (e: Exception) {
                 log(ctx, "Küldési hiba: " + e.message)
             }
