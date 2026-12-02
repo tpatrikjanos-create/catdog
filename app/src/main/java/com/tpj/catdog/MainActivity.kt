@@ -204,7 +204,7 @@ class MainActivity : Activity() {
             return JSONObject()
                 .put("firebase", com.google.firebase.FirebaseApp.getApps(ctx).isNotEmpty())
                 .put("fireErr", Prefs.str(ctx, "fireErr"))
-                .put("token2", Prefs.str(ctx, "token2"))
+                .put("token", Prefs.str(ctx, "token2"))
                 .put("tokenErr", Prefs.str(ctx, "tokenErr"))
                 .put("sa", true)
                 .put("notifOn", nm.areNotificationsEnabled())
