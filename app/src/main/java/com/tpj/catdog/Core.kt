@@ -292,7 +292,7 @@ object Notif {
     }
 
     @SuppressLint("MissingPermission")
-    fun show(ctx: Context, type: String, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt()) {
+    fun show(ctx: Context, type: String, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt(), picture: android.graphics.Bitmap? = null) {
         val channel = when (type) {
             "buzz" -> "buzz"
             "msg" -> "msg"
@@ -313,6 +313,7 @@ object Notif {
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
         if (type == "buzz") b.setVibrate(BUZZ)
+        if (picture != null) b.setLargeIcon(picture).setStyle(NotificationCompat.BigPictureStyle().bigPicture(picture))
         try {
             NotificationManagerCompat.from(ctx).notify(id, b.build())
         } catch (e: SecurityException) {

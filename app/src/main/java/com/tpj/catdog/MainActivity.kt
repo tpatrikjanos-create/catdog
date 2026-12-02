@@ -16,6 +16,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import java.io.File
+import java.io.FileInputStream
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -39,8 +41,11 @@ class MainActivity : Activity() {
         web.settings.mediaPlaybackRequiresUserGesture = false
         web.addJavascriptInterface(Bridge(), "CatDog")
         web.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                loader.shouldInterceptRequest(request.url)
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val u = request.url
+                if (u.host == "cdn.mindmegette.hu") return cachedImage(u.toString())
+                return loader.shouldInterceptRequest(u)
+            }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
@@ -81,9 +86,30 @@ class MainActivity : Activity() {
         applyTab()
     }
 
+    /** Ételfotók: az app maga tölti le és a telefonon tárolja, így offline is megjelennek. */
+    private fun cachedImage(url: String): WebResourceResponse? {
+        return try {
+            val dir = File(cacheDir, "food").apply { mkdirs() }
+            val f = File(dir, Integer.toHexString(url.hashCode()) + ".img")
+            if (!f.exists() || f.length() == 0L) {
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 15000
+                c.readTimeout = 20000
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) CatDog")
+                if (c.responseCode != 200) return null
+                val tmp = File(dir, f.name + ".tmp")
+                c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
+                tmp.renameTo(f)
+            }
+            WebResourceResponse("image/webp", null, FileInputStream(f))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     override fun onResume() {
         super.onResume()
-        Prefs.put(this, "unread" to 0)
+        Prefs.put(this, "unread" to 0, "wDraw" to null)
         CatWidget.refresh(this)
     }
 
@@ -158,6 +184,12 @@ class MainActivity : Activity() {
                 val t = Prefs.str(ctx, "token")
                 if (t.isNotEmpty()) Net.saveToken(ctx, t)
             } catch (e: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun setWidgetStyle(style: String) {
+            Prefs.put(ctx, "wStyle" to style)
+            CatWidget.render(ctx)
         }
 
         @JavascriptInterface

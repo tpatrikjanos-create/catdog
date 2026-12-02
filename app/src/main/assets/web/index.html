@@ -56,6 +56,20 @@ h1{font-size:26px;margin:0}h2{font-size:19px;margin:0}
 .compose{display:flex;gap:8px;align-items:center;padding:6px 12px 8px}
 .compose input{flex:1;min-width:0}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}}
+.tstrip{display:flex;gap:8px;overflow-x:auto;padding:0 14px 8px;scrollbar-width:none}.tstrip::-webkit-scrollbar{display:none}
+.tchip{flex:none;display:flex;align-items:center;gap:7px;height:42px;border-radius:14px;background:#fff;border:1px solid var(--line);padding:0 10px 0 5px;font-weight:800;font-size:14px}
+.tchip.new{background:var(--teal);color:#fff;border:0;padding:0 12px}
+.tth{width:32px;height:32px;border-radius:10px;background:var(--peach) center/cover;display:grid;place-items:center;font-size:16px;flex:none}
+.vb{font-size:12px;background:var(--sand);border-radius:8px;padding:1px 6px}.vb.ok{background:var(--teal);color:#fff}.vb.no{background:#FBE0E2}
+.page{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;max-width:560px;margin:0 auto;animation:rise .25s both}
+.page .top{padding-bottom:6px}
+.tpics{display:flex;gap:8px;overflow-x:auto;margin:4px 0 10px}.tpics img{height:180px;max-width:85%;border-radius:18px;object-fit:cover;flex:none;background:var(--sand)}
+.votes{padding:8px 12px 2px;border-top:1px solid var(--line);background:var(--bg)}
+.vwho{display:flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:2px 8px 2px 2px;font-size:14px}.vwho img{width:26px;height:26px;object-fit:contain}
+.vwho.y{border-color:var(--teal)}.vwho.n{border-color:var(--coral)}
+.bub.media{padding:4px;background:transparent;border:0}.bub.media .t{padding:0 6px;color:var(--mu)}
+.bub img.draw{background:#fff;border:1px solid var(--line)}
+.gifgrid{columns:2;column-gap:8px}.gifgrid button{display:block;width:100%;margin-bottom:8px;break-inside:avoid}.gifgrid img{width:100%;border-radius:12px;display:block;background:var(--sand)}
 /* calendar */
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:6px}
 .week button{height:66px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
@@ -168,7 +182,7 @@ let T=LS("cd.T",{});                 // a háztartás adatainak helyi másolata
 let pending=LS("cd.pend",{});        // még el nem küldött írások (offline)
 const IMG=new Map();                 // betöltött képek
 const base=()=>cfg.db.replace(/\/+$/,"")+"/h/"+cfg.sp;
-const PATHS=["members","chat","tasks","events","list","menu","swipes","spend","settings","cfg"];
+const PATHS=["members","chat","topics","tchat","tasks","events","list","menu","swipes","spend","settings","cfg"];
 function getAt(p){let o=T;for(const k of p.split("/").filter(Boolean)){if(o==null||typeof o!=="object")return undefined;o=o[k]}return o}
 function setAt(p,v){const ks=p.split("/").filter(Boolean);if(!ks.length){T=v||{};return}let o=T;
   for(let i=0;i<ks.length-1;i++){if(o[ks[i]]==null||typeof o[ks[i]]!=="object")o[ks[i]]={};o=o[ks[i]]}
@@ -257,6 +271,7 @@ let chT=null;function changed(p){
   clearTimeout(chT);chT=setTimeout(()=>{
     if(!cfg.me)return;
     if(view&&view.update)view.update();
+    if(page)page.update();
     const nav=$(".nav");if(nav){TABS.forEach(([k],i)=>{const b=nav.children[i];const n=k==="chat"&&tab!=="chat"?unread():k==="cart"?list(T.list).length:0;const old=b.querySelector(".badge");if(old)old.remove();if(n)b.append(h("span",{class:"badge"},n>9?"9+":n))})}
     if(!p||p==="members"||p==="cfg"){syncNative();registerToken()}
     if(!p||p==="tasks"||p==="events")scheduleReminders();
@@ -279,7 +294,7 @@ function sheet(build){
   back.onclick=close;s.append(h("div",{class:"grab"}));build(s,close);
   document.body.append(back,s);requestAnimationFrame(()=>{back.classList.add("on");s.classList.add("on")});sheetClose=close;return close;
 }
-window.cdBack=()=>{if($(".match")){$(".match").remove();return true}if(sheetClose){sheetClose();return true}if(tab!=="chat"){go("chat");return true}return false};
+window.cdBack=()=>{if(sheetClose){sheetClose();return true}if(page){closePage();return true}if($(".match")){$(".match").remove();return true}if(sheetClose){sheetClose();return true}if(tab!=="chat"){go("chat");return true}return false};
 const field=(label,input)=>h("label",{class:"field"},h("span",{},label),input);
 
 /* ================= Profilválasztás ================= */
@@ -316,88 +331,235 @@ function onboarding(){
 const inviteCode=()=>"CD1."+btoa(JSON.stringify({db:cfg.db,sp:cfg.sp})).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 
 /* ================= CHAT ================= */
-function vChat(){
-  const msgs=h("div",{class:"msgs"}),main=h("div",{class:"main"},msgs);
+const GIPHY="VAJjbVqLGWxJoPM762xUA9tIlELDCQLl";
+const DAY=864e5;
+function sendMsg(path,obj,push){ // path: "chat" vagy "tchat/<témaId>"
+  const id=uid();write({[path+"/"+id]:{from:cfg.me,t:Date.now(),type:"msg",...obj}});buzz(8);
+  if(push)notifyOthers(push);
+}
+/* Üzenetíró sáv: + menü (fotó, GIF, rajz, feladat, esemény), szöveg, küldés */
+function composer(path,pushTitle){
   const inp=h("input",{placeholder:"Üzenet…",enterKeyHint:"send","aria-label":"Üzenet"});
   const file=h("input",{type:"file",accept:"image/*",style:"display:none"});
-  const send=()=>{const t=inp.value.trim();if(!t)return;const id=uid();
-    write({["chat/"+id]:{type:"msg",from:cfg.me,t:Date.now(),text:t}});inp.value="";buzz(8);
-    notifyOthers({type:"msg",title:myName(),body:t})};
+  const tk=path==="chat"?{}:{topic:path.split("/")[1]};
+  const send=()=>{const t=inp.value.trim();if(!t)return;sendMsg(path,{text:t},{type:"msg",title:pushTitle(),body:t,...tk});inp.value=""};
   inp.addEventListener("keydown",e=>{if(e.key==="Enter")send()});
-  file.onchange=async()=>{const f=file.files[0];file.value="";if(!f)return;
-    toast("Kép küldése…");
-    try{const url=await shrink(f,1280,.72);const iid=uid(),id=uid();IMG.set(iid,url);
-      write({["img/"+iid]:url,["chat/"+id]:{type:"msg",from:cfg.me,t:Date.now(),img:iid}});
-      notifyOthers({type:"msg",title:myName(),body:"📷 Fotót küldött"})}catch(e){toast("Nem sikerült a kép: "+e.message)}};
+  file.onchange=async()=>{const f=file.files[0];file.value="";if(!f)return;toast("Kép küldése…");
+    try{let url;if(/gif$/i.test(f.type)&&f.size<1.5e6)url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(f)});else url=await shrink(f,1280,.72);
+      const iid=uid();IMG.set(iid,url);write({["img/"+iid]:url});sendMsg(path,{img:iid},{type:"msg",title:pushTitle(),body:"📷 Fotót küldött",...tk})}catch(e){toast("Nem sikerült a kép: "+e.message)}};
+  const more=()=>sheet((b,close)=>{
+    const opt=(ic,label,fn)=>h("button",{class:"item",onclick:()=>{close();setTimeout(fn,300)}},h("span",{class:"chk",style:"border:0;background:var(--peach)"},ic),h("div",{class:"grow ti"},label));
+    b.append(h("h2",{style:"margin-bottom:10px"},"Küldés"),
+      opt(ico("cam",16),"Fotó a galériából",()=>file.click()),
+      opt(h("b",{class:"sm"},"GIF"),"GIF keresése",()=>openGif(u=>sendMsg(path,{gif:u},{type:"msg",title:pushTitle(),body:"GIF-et küldött",...tk}))),
+      opt("✏️","Rajzolok",()=>openDraw(url=>{const iid=uid();IMG.set(iid,url);write({["img/"+iid]:url});sendMsg(path,{type:"draw",img:iid},null);setTimeout(()=>notifyOthers({type:"draw",title:myName()+" rajzolt neked ✏️",body:"Koppints a megnézéshez",img:iid,...tk}),2500)})),
+      opt(ico("tick",16),"Új feladat",()=>openNewItem(null,"task")),
+      opt(ico("cal",16),"Új esemény",()=>openNewItem(null,"ev")));
+  });
+  return h("div",{class:"compose"},
+    h("button",{class:"ib","aria-label":"Továbbiak",style:"background:var(--peach);border:0",onclick:more},ico("plus")),
+    inp,file,
+    h("button",{class:"ib","aria-label":"Küldés",style:"background:var(--teal);color:#fff;border:0",onclick:send},ico("send")));
+}
+function msgList(all,box,main){
+  const nearBottom=main.scrollHeight-main.scrollTop-main.clientHeight<140;
+  box.replaceChildren();
+  let lastDay="";const lastMine=[...all].reverse().find(m=>m.from===cfg.me&&(m.type==="msg"||m.type==="draw"));
+  const othersSeen=others().length?Math.min(...others().map(o=>o.seen||0)):0;
+  for(const m of all){
+    const d=fmt(new Date(m.t||0));
+    if(d!==lastDay){lastDay=d;box.append(h("div",{class:"day"},d===fmt(new Date())?"Ma":d===fmt(addDays(new Date(),-1))?"Tegnap":parseD(d).getMonth()+1+". "+parseD(d).getDate()+"."))}
+    box.append(msgEl(m,m===lastMine&&othersSeen>=(m.t||0)));
+  }
+  if(nearBottom||!main.dataset.did){requestAnimationFrame(()=>{main.scrollTop=main.scrollHeight});main.dataset.did=1}
+}
+const topics=()=>list(T.topics).sort((a,b)=>(b.created||0)-(a.created||0));
+const tActive=t=>(t.until||0)>Date.now();
+function vChat(){
+  const msgs=h("div",{class:"msgs"}),main=h("div",{class:"main"},msgs);
+  const strip=h("div",{class:"tstrip"});
   const buzzBtn=h("button",{class:"btn red s","aria-label":"Megrezgetés",onclick:doBuzz},ico("vib",18),"Rezgetés");
   const el=h("div",{style:"display:contents"},
-    header("Chat",others().length?othersName():"Hívd meg a másikat a ⚙ alatt",buzzBtn),
-    main,
-    h("div",{class:"compose"},
-      h("button",{class:"ib","aria-label":"Fotó küldése",style:"background:var(--peach);border:0",onclick:()=>file.click()},ico("cam")),
-      inp,file,
-      h("button",{class:"ib","aria-label":"Küldés",style:"background:var(--teal);color:#fff;border:0",onclick:send},ico("send"))));
+    header("Chat",others().length?othersName():"Hívd meg a másikat a ⚙ alatt",buzzBtn),strip,main,
+    composer("chat",()=>myName()));
   let lastKey="";
   const update=()=>{
+    const act=topics().filter(tActive),arch=topics().length-act.length;
+    strip.replaceChildren(
+      h("button",{class:"tchip new",onclick:openNewTopic},ico("plus",16),"Új téma"),
+      act.map(t=>h("button",{class:"tchip",onclick:()=>openTopic(t.id)},
+        t.img?h("span",{class:"tth",style:"background-image:url("+JSON.stringify(IMG.get(t.img)||"")+")","data-img":t.img}):h("span",{class:"tth"},"💬"),
+        h("span",{class:"ell",style:"max-width:130px"},t.title),voteBadge(t))),
+      arch?h("button",{class:"tchip",onclick:openArchive},"Archívum ("+arch+")"):null);
+    strip.querySelectorAll("[data-img]").forEach(e=>loadImg(e.dataset.img).then(u=>{if(u)e.style.backgroundImage="url("+JSON.stringify(u)+")"}));
     const all=list(T.chat).sort((a,b)=>(a.t||0)-(b.t||0));
-    const key=all.length+":"+(all.length?all[all.length-1].id+JSON.stringify(all[all.length-1]):"")+":"+JSON.stringify(list(T.tasks).map(t=>t.status))+":"+others().map(o=>o.seen).join();
-    if(key===lastKey)return;lastKey=key;
-    const nearBottom=main.scrollHeight-main.scrollTop-main.clientHeight<120;
-    msgs.replaceChildren();
-    if(!all.length)msgs.append(h("div",{class:"empty"},h("img",{src:"pets/cat.png",alt:""}),"Még nincs üzenet. Írj valamit, vagy rezgesd meg a másikat!"));
-    let lastDay="";const lastMine=[...all].reverse().find(m=>m.from===cfg.me&&m.type==="msg");
-    const othersSeen=Math.min(...others().map(o=>o.seen||0),Infinity);
-    for(const m of all){
-      const d=fmt(new Date(m.t||0));
-      if(d!==lastDay){lastDay=d;const td=fmt(new Date());msgs.append(h("div",{class:"day"},d===td?"Ma":d===fmt(addDays(new Date(),-1))?"Tegnap":parseD(d).getMonth()+1+". "+parseD(d).getDate()+"."))}
-      msgs.append(msgEl(m,m===lastMine&&othersSeen>=(m.t||0)&&othersSeen!==Infinity));
-    }
-    if(nearBottom||!update.done)requestAnimationFrame(()=>{main.scrollTop=main.scrollHeight});update.done=true;
+    const key=all.length+":"+JSON.stringify(all.slice(-3))+":"+JSON.stringify(list(T.tasks).map(t=>t.status))+":"+others().map(o=>o.seen).join();
+    if(key!==lastKey){lastKey=key;
+      if(!all.length)msgs.replaceChildren(h("div",{class:"empty"},h("img",{src:"pets/cat.png",alt:""}),"Még nincs üzenet. Írj valamit, rajzolj, vagy rezgesd meg a másikat!"));
+      else msgList(all,msgs,main)}
     seen();
   };
   return{el,update,top:()=>{main.scrollTop=main.scrollHeight}};
 }
+function voteBadge(t){const v=Object.values(t.votes||{}),y=v.filter(x=>x===1).length,n=v.filter(x=>x===-1).length;
+  if(y&&y===members().length)return h("span",{class:"vb ok"},"✓");if(n)return h("span",{class:"vb no"},"👎"+(n>1?n:""));if(y)return h("span",{class:"vb"},"👍"+(y>1?y:""));return null}
 function msgEl(m,seenMark){
   const mine=m.from===cfg.me,tm=hm(m.t||0);
   if(m.type==="buzz")return h("div",{class:"sys"},ico("vib",14),(mine?"Rezgetést küldtél":memb(m.from).name+" megrezgetett")+" · "+tm);
   if(m.type==="sys")return h("div",{class:"sys"},m.text+" · "+tm);
+  if(m.type==="topic"){const t=(T.topics||{})[m.topic];return h("button",{class:"sys",onclick:()=>t&&openTopic(m.topic)},"💬 "+(mine?"Új témát nyitottál: ":memb(m.from).name+" új témát nyitott: ")+(t?t.title:m.text)+" · "+tm)}
+  if(m.type==="event"){const e=(T.events||{})[m.event];return h("button",{class:"sys",onclick:()=>e&&openEvent({id:m.event,...e})},"📅 "+(mine?"Eseményt írtál be: ":memb(m.from).name+" eseményt írt be: ")+(e?e.title+" · "+dayLabel(e.date)+(e.time?" "+e.time:""):m.text))}
   if(m.type==="task"){
     const t=(T.tasks||{})[m.task];const forMe=t&&t.to===cfg.me;
     const st=!t?"törölve":t.status==="done"?"✓ kész":t.status==="declined"?"most nem":t.status==="accepted"?"elvállalva":"";
     const b=h("div",{class:"bub taskc "+(mine?"me":"them")},
-      h("div",{class:"k"},mine?"FELADATOT KÉRTÉL":"FELADATOT KÉRT"),
+      h("div",{class:"k"},t&&t.to==="all"?"KÖZÖS FELADAT":mine?"FELADATOT KÉRTÉL":"FELADATOT KÉRT"),
       h("div",{style:"font-size:15px;margin:2px 0 6px"},t?t.title:m.text),
       t&&t.due?h("div",{class:"t"},"határidő: "+dayLabel(t.due)+(t.time?" "+t.time:"")):null,
       forMe&&t.status==="requested"?h("div",{class:"row",style:"margin-top:6px"},
         h("button",{class:"btn s",onclick:()=>answerTask(m.task,"accepted")},"Elvállalom"),
-        h("button",{class:"btn ghost s",onclick:()=>answerTask(m.task,"declined")},"Most nem")):h("div",{class:"t"},st+" · "+tm));
+        h("button",{class:"btn ghost s",onclick:()=>answerTask(m.task,"declined")},"Most nem")):h("div",{class:"t"},(st?st+" · ":"")+tm));
     return mine?b:h("div",{class:"who"},petImg(m.from),b);
   }
-  const b=h("div",{class:"bub "+(mine?"me":"them")});
-  if(m.img){const im=h("img",{class:"ph",alt:"Fotó",onclick:()=>openImg(im.src)});loadImg(m.img).then(u=>{if(u)im.src=u});b.append(im)}
+  const b=h("div",{class:"bub "+(mine?"me":"them")+(m.gif||m.type==="draw"?" media":"")});
+  if(m.gif)b.append(h("img",{class:"ph",src:m.gif,alt:"GIF",loading:"lazy"}));
+  if(m.img){const im=h("img",{class:"ph"+(m.type==="draw"?" draw":""),alt:m.type==="draw"?"Rajz":"Fotó",onclick:()=>openImg(im.src)});loadImg(m.img).then(u=>{if(u)im.src=u});b.append(im)}
   if(m.text)b.append(m.text);
-  b.append(h("div",{class:"t"},tm+(seenMark?" · látta":"")));
+  b.append(h("div",{class:"t"},(m.type==="draw"?"✏️ rajz · ":"")+tm+(seenMark?" · látta":"")));
   return mine?b:h("div",{class:"who"},petImg(m.from),b);
 }
 async function loadImg(id){
-  if(IMG.has(id))return IMG.get(id);
+  if(!id)return null;if(IMG.has(id))return IMG.get(id);
   const local=(T.img||{})[id];if(local){IMG.set(id,local);return local}
   try{const r=await fetch(base()+"/img/"+id+".json");const u=await r.json();if(u)IMG.set(id,u);return u}catch(e){return null}
 }
-function openImg(src){sheet(b=>b.append(h("img",{src,style:"width:100%;border-radius:18px"})))}
+function openImg(src){if(src)sheet(b=>b.append(h("img",{src,style:"width:100%;border-radius:18px;background:#fff"})))}
 function shrink(file,max,q){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{
   const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
   c.getContext("2d").drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",q))};im.onerror=()=>rej(new Error("kép"));im.src=fr.result};fr.onerror=rej;fr.readAsDataURL(file)})}
 let lastBuzz=0;
 function doBuzz(){
-  if(!others().length){toast("Még nincs kit megrezgetni — hívd meg a másikat!");return}
+  if(!others().length){toast("Még nincs kit megrezgetni");return}
   if(Date.now()-lastBuzz<4000){toast("Egy pillanat, még rezeg!");return}lastBuzz=Date.now();
-  const id=uid();write({["chat/"+id]:{type:"buzz",from:cfg.me,t:Date.now()}});
+  write({["chat/"+uid()]:{type:"buzz",from:cfg.me,t:Date.now()}});
   notifyOthers({type:"buzz",title:myName()+" megrezgetett!",body:"Koppints a válaszhoz"});
   buzz("0,60,80,60");const top=$(".top .pets");if(top){top.classList.remove("shake");void top.offsetWidth;top.classList.add("shake")}
   toast("Megrezgetted! 📳");
 }
-
+/* --- GIF-kereső (Giphy) --- */
+function openGif(onPick){
+  sheet((b,close)=>{
+    const q=h("input",{placeholder:"GIF keresése… (pl. szia, éhes, love)",type:"search",enterKeyHint:"search"});
+    const grid=h("div",{class:"gifgrid"});
+    const load=async term=>{grid.replaceChildren(h("div",{class:"mu sm b"},"Keresés…"));
+      try{const u=term?"https://api.giphy.com/v1/gifs/search?api_key="+GIPHY+"&q="+encodeURIComponent(term)+"&limit=30&rating=pg-13&lang=hu":"https://api.giphy.com/v1/gifs/trending?api_key="+GIPHY+"&limit=30&rating=pg-13";
+        const j=await (await fetch(u)).json();
+        grid.replaceChildren(...(j.data||[]).map(g=>{const im=g.images.fixed_width;return h("button",{onclick:()=>{close();onPick(im.url)}},h("img",{src:im.url,alt:g.title||"GIF",loading:"lazy",style:`aspect-ratio:${im.width}/${im.height}`}))}));
+        if(!(j.data||[]).length)grid.replaceChildren(h("div",{class:"mu sm b"},"Nincs találat"));
+      }catch(e){grid.replaceChildren(h("div",{class:"mu sm b"},"Nem érem el a Giphyt."))}};
+    let tmr;q.addEventListener("input",()=>{clearTimeout(tmr);tmr=setTimeout(()=>load(q.value.trim()),400)});
+    b.append(h("h2",{style:"margin-bottom:10px"},"GIF"),q,h("div",{style:"height:10px"}),grid,h("p",{class:"mu sm",style:"text-align:center"},"Powered by GIPHY"));
+    load("");
+  });
+}
+/* --- Rajzolás --- */
+function openDraw(onSend){
+  sheet((b,close)=>{
+    const W=Math.min(window.innerWidth-32,528),H=Math.round(W*1.15);
+    const cv=h("canvas",{width:W*2,height:H*2,style:`width:${W}px;height:${H}px;background:#fff;border-radius:18px;touch-action:none;display:block;border:1px solid var(--line)`});
+    const ctx=cv.getContext("2d");ctx.scale(2,2);ctx.lineCap="round";ctx.lineJoin="round";ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);
+    let color="#2A1C10",size=6,erase=false;const hist=[];
+    const COLS=["#2A1C10","#E8636F","#F29B4B","#F5C542","#1F7A74","#3B82F6","#7A4FA0","#ffffff"];
+    const tools=h("div",{class:"row",style:"flex-wrap:wrap;gap:6px;margin:10px 0"});
+    const drawTools=()=>tools.replaceChildren(...COLS.map(c=>h("button",{"aria-label":"Szín",style:`width:32px;height:32px;border-radius:16px;background:${c};border:3px solid ${c===color&&!erase?"#2A1C10":"#EFE2D0"}`,onclick:()=>{color=c;erase=false;drawTools()}})),
+      ...[3,6,12].map(s=>h("button",{class:"chip"+(s===size?" on":""),style:"min-height:32px;padding:0 10px",onclick:()=>{size=s;drawTools()}},h("i",{style:`display:block;width:${s+2}px;height:${s+2}px;border-radius:50%;background:currentColor`}))),
+      h("button",{class:"chip"+(erase?" on":""),style:"min-height:32px",onclick:()=>{erase=!erase;drawTools()}},"Radír"),
+      h("button",{class:"chip",style:"min-height:32px",onclick:()=>{if(hist.length){ctx.putImageData(hist.pop(),0,0)}}},"↶"));
+    drawTools();
+    let on=false,lx=0,ly=0;
+    const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+    cv.addEventListener("pointerdown",e=>{on=true;cv.setPointerCapture(e.pointerId);hist.push(ctx.getImageData(0,0,cv.width,cv.height));if(hist.length>20)hist.shift();[lx,ly]=pos(e);ctx.beginPath();ctx.arc(lx,ly,(erase?size*2.5:size)/2,0,7);ctx.fillStyle=erase?"#fff":color;ctx.fill()});
+    cv.addEventListener("pointermove",e=>{if(!on)return;const[x,y]=pos(e);ctx.strokeStyle=erase?"#fff":color;ctx.lineWidth=erase?size*2.5:size;ctx.beginPath();ctx.moveTo(lx,ly);ctx.lineTo(x,y);ctx.stroke();lx=x;ly=y});
+    const end=()=>{on=false};cv.addEventListener("pointerup",end);cv.addEventListener("pointercancel",end);
+    b.append(h("h2",{style:"margin-bottom:10px"},"Rajzolj valamit! ✏️"),cv,tools,
+      h("div",{class:"row"},h("button",{class:"btn ghost",style:"flex:1",onclick:()=>{hist.push(ctx.getImageData(0,0,cv.width,cv.height));ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H)}},"Törlés"),
+        h("button",{class:"btn",style:"flex:2",onclick:()=>{const c2=document.createElement("canvas"),k=Math.min(1,720/W);c2.width=Math.round(W*k);c2.height=Math.round(H*k);c2.getContext("2d").drawImage(cv,0,0,c2.width,c2.height);onSend(c2.toDataURL("image/jpeg",.85));close();toast("Rajz elküldve ✏️")}},"Küldés")));
+  });
+}
+/* ================= TÉMÁK: külön beszélgetés egy-egy dologról, szavazással ================= */
+let page=null; // nyitott téma-oldal
+function closePage(){if(page){page.el.remove();page=null}}
+function openNewTopic(){
+  const imgs=[];
+  sheet((b,close)=>{
+    const title=h("input",{placeholder:"Pl. Fürdőszoba szekrény"}),link=h("input",{placeholder:"https://… (nem kötelező)",inputMode:"url"}),note=h("input",{placeholder:"Pár szó róla (nem kötelező)"});
+    const file=h("input",{type:"file",accept:"image/*",multiple:true,style:"display:none"});
+    const thumbs=h("div",{class:"row",style:"flex-wrap:wrap;gap:8px"});
+    const drawThumbs=()=>thumbs.replaceChildren(...imgs.map((u,i)=>h("div",{style:`width:72px;height:72px;border-radius:14px;background:url(${JSON.stringify(u)}) center/cover;position:relative`},h("button",{"aria-label":"Kép törlése",style:"position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:12px;background:var(--tx);color:#fff;display:grid;place-items:center",onclick:()=>{imgs.splice(i,1);drawThumbs()}},ico("x",14,3)))),
+      imgs.length<4?h("button",{style:"width:72px;height:72px;border-radius:14px;border:2px dashed #D9C2A5;display:grid;place-items:center;color:var(--mu)",onclick:()=>file.click(),"aria-label":"Kép hozzáadása"},ico("cam",22)):null);
+    file.onchange=async()=>{for(const f of [...file.files].slice(0,4-imgs.length))try{imgs.push(await shrink(f,1280,.72))}catch(e){}file.value="";drawThumbs()};
+    drawThumbs();
+    b.append(h("h2",{style:"margin-bottom:10px"},"Új téma"),field("Miről beszéljünk?",title),field("Link",link),h("div",{class:"field"},h("span",{},"Képek"),thumbs),file,field("Megjegyzés",note),
+      h("p",{class:"mu sm b"},"A téma 24 óráig aktív, utána az archívumba kerül, ahonnan újranyitható."),
+      h("button",{class:"btn block",onclick:()=>{const ti=title.value.trim();if(!ti)return title.focus();
+        const id=uid(),u={},ids=imgs.map(x=>{const iid=uid();u["img/"+iid]=x;IMG.set(iid,x);return iid});
+        let ln=link.value.trim();if(ln&&!/^https?:\/\//.test(ln))ln="https://"+ln;
+        u["topics/"+id]={title:ti,link:ln,note:note.value.trim(),imgs:ids,img:ids[0]||"",by:cfg.me,created:Date.now(),until:Date.now()+DAY,votes:{}};
+        u["chat/"+uid()]={type:"topic",from:cfg.me,t:Date.now(),topic:id,text:ti};
+        write(u);close();notifyOthers({type:"topic",title:myName()+" új témát nyitott",body:ti,topic:id});setTimeout(()=>openTopic(id),320)}},"Téma indítása"));
+  });
+}
+function openArchive(){
+  sheet((b,close)=>{
+    const arch=topics().filter(t=>!tActive(t));
+    b.append(h("h2",{style:"margin-bottom:10px"},"Archívum"));
+    if(!arch.length)b.append(h("div",{class:"empty"},"Még nincs archivált téma."));
+    for(const t of arch)b.append(h("div",{class:"item"},
+      h("button",{class:"grow",style:"text-align:left",onclick:()=>{close();setTimeout(()=>openTopic(t.id),300)}},h("div",{class:"ti"},t.title),h("div",{class:"mu sm b"},memb(t.by).name+" · "+(parseD(fmt(new Date(t.created||0))).getMonth()+1)+". "+new Date(t.created||0).getDate()+". · "+resultLabel(t))),
+      h("button",{class:"btn alt s",onclick:()=>{write({["topics/"+t.id+"/until"]:Date.now()+DAY});close();toast("Újra aktív 24 órára");setTimeout(()=>openTopic(t.id),300)}},"Újranyitás")));
+  });
+}
+function resultLabel(t){const v=t.votes||{},y=members().filter(m=>v[m.id]===1).length,n=members().filter(m=>v[m.id]===-1).length;
+  return y===members().length?"Megbeszélve ✓":n?n+" nem tetszik":y?y+" benne van":"még nincs döntés"}
+function openTopic(id){
+  closePage();if(sheetClose)sheetClose();
+  const msgs=h("div",{class:"msgs"}),head=h("div"),main=h("div",{class:"main"},head,msgs),votes=h("div",{class:"votes"});
+  const titleEl=h("h1",{}),subEl=h("div",{class:"mu sm b"});
+  const el=h("div",{class:"page"},
+    h("div",{class:"top"},h("button",{class:"ib","aria-label":"Vissza",onclick:closePage},ico("left")),h("div",{class:"grow"},titleEl,subEl)),
+    main,votes,composer("tchat/"+id,()=>myName()+" · "+(((T.topics||{})[id]||{}).title||"Téma")));
+  let lastKey="",headKey="";
+  const update=()=>{
+    const t=(T.topics||{})[id];if(!t){closePage();return}
+    titleEl.textContent=t.title;
+    subEl.textContent=(tActive(t)?"aktív még "+Math.max(1,Math.ceil((t.until-Date.now())/36e5))+" óráig":"archivált")+" · "+memb(t.by).name+" nyitotta";
+    const hk=JSON.stringify([t.imgs,t.link,t.note]);
+    if(hk!==headKey){headKey=hk;
+      const ims=(t.imgs||[]).map(iid=>{const im=h("img",{alt:"",onclick:()=>openImg(im.src)});loadImg(iid).then(u=>{if(u)im.src=u});return im});
+      head.replaceChildren(ims.length?h("div",{class:"tpics"},ims):null,
+        t.link?h("a",{class:"item",href:t.link,target:"_blank",style:"text-decoration:none;color:inherit"},h("span",{class:"chk",style:"border:0;background:var(--peach)"},"🔗"),h("div",{class:"grow"},h("div",{class:"ti ell"},t.link.replace(/^https?:\/\/(www\.)?/,"").split("/")[0]),h("div",{class:"mu sm b ell"},t.link))):null,
+        t.note?h("p",{class:"b",style:"margin:4px 4px 8px"},t.note):null)}
+    const v=t.votes||{};
+    votes.replaceChildren(
+      h("div",{class:"row",style:"justify-content:center;gap:10px;margin-bottom:6px"},members().map(m=>h("span",{class:"vwho"+(v[m.id]===1?" y":v[m.id]===-1?" n":"")},petImg(m.id),v[m.id]===1?"👍":v[m.id]===-1?"👎":"…"))),
+      h("div",{class:"row"},
+        h("button",{class:"btn"+(v[cfg.me]===1?"":" alt"),style:"flex:1",onclick:()=>castVote(id,1)},"Benne vagyok 👍"),
+        h("button",{class:"btn"+(v[cfg.me]===-1?" red":" ghost"),style:"flex:1",onclick:()=>castVote(id,-1)},"Nem tetszik 👎")),
+      resultLabel(t)==="Megbeszélve ✓"?h("div",{class:"sm b",style:"text-align:center;color:var(--teal);margin-top:6px"},"Megbeszélve ✓ Mindketten benne vagytok"):null,
+      !tActive(t)?h("button",{class:"btn ghost block s",style:"margin-top:6px",onclick:()=>{write({["topics/"+id+"/until"]:Date.now()+DAY});toast("Újra aktív 24 órára")}},"Újranyitás 24 órára"):null);
+    const all=list((T.tchat||{})[id]).sort((a,b)=>(a.t||0)-(b.t||0));
+    const key=all.length+JSON.stringify(all.slice(-2))+others().map(o=>o.seen).join();
+    if(key!==lastKey){lastKey=key;if(!all.length)msgs.replaceChildren(h("div",{class:"empty"},"Mit szólsz hozzá? Írj, küldj képet, vagy szavazz lent."));else msgList(all,msgs,main)}
+  };
+  document.body.append(el);page={el,update,id};update();
+}
+function castVote(id,v){
+  const t=(T.topics||{})[id];if(!t)return;const cur=(t.votes||{})[cfg.me];
+  write({["topics/"+id+"/votes/"+cfg.me]:cur===v?null:v});buzz(12);
+  if(cur!==v){const all=members().every(m=>m.id===cfg.me?v===1:((t.votes||{})[m.id]===1));
+    notifyOthers({type:"topic",title:all&&v===1?"Megbeszélve ✓ "+t.title:myName()+(v===1?" benne van 👍":" szerint nem jó 👎"),body:t.title,topic:id});
+    if(all&&v===1)toast("Megbeszélve ✓")}
+}
 /* ================= NAPTÁR: feladatok + események + menü ================= */
 let calSel=fmt(new Date());
 const dayLabel=ds=>{const td=fmt(new Date());if(ds===td)return"ma";if(ds===fmt(addDays(new Date(),1)))return"holnap";const d=parseD(ds);return(d.getMonth()+1)+". "+d.getDate()+". ("+DL[d.getDay()]+")"};
@@ -439,7 +601,7 @@ function vCal(){
   return{el,update};
 }
 function itemEl(it){
-  if(it.kind==="meal"){const m=it.x;return h("button",{class:"item",onclick:()=>openRecipe(m)},h("div",{class:"bar",style:"background:#6B3A2A"}),h("div",{class:"chk",style:"border:0;background:#6B3A2A;color:#fff"},ico("menu",14,2.4)),h("div",{class:"grow"},h("div",{class:"ti"},m.name),h("div",{class:"mu sm b"},"Heti menü · recept")),h("div",{class:"tm"},"este"))}
+  if(it.kind==="meal"){const m=it.x;return h("button",{class:"item",onclick:()=>openRecipe(m)},h("div",{class:"bar",style:"background:#6B3A2A"}),h("div",{class:"chk",style:"border:0;background:#6B3A2A;color:#fff"},ico("menu",14,2.4)),h("div",{class:"grow"},h("div",{class:"ti"},m.name),h("div",{class:"mu sm b"},"Heti menü")),h("div",{class:"tm"},"este"))}
   if(it.kind==="ev"){const e=it.x;return h("button",{class:"item",onclick:()=>openEvent(e)},h("div",{class:"bar",style:"background:"+colorOf(e.who||"all")}),h("div",{class:"chk",style:"border:0;background:var(--peach);color:#D2702A"},ico("bell",14,2.6)),h("div",{class:"grow"},h("div",{class:"ti"},e.title),h("div",{class:"mu sm b"},(e.who&&e.who!=="all"?memb(e.who).name:"Közös")+(e.remind?" · emlékeztető":""))),h("div",{class:"tm"},e.time||"egész nap"))}
   const t=it.x,done=t.status==="done";
   const sub=(t.to==="all"?"Közös":t.to===cfg.me?"Neked":memb(t.to).name)+(t.by&&t.by!==t.to&&t.by!==cfg.me?" · "+memb(t.by).name+" kérte":"")+(t.status==="requested"?" · válaszra vár":"")+(t.repeat?" · "+(t.repeat==="weekly"?"hetente":"havonta"):"")+(it.late?" · lejárt!":"");
@@ -517,10 +679,10 @@ function openNewItem(edit,kindIn){
             if(!edit&&to!==cfg.me)notifyOthers({type:"task",title:to==="all"?myName()+" új közös feladatot írt":myName()+" feladatot kért tőled",body:ti+(o.due?" · "+dayLabel(o.due):"")});
           }else{
             const o={title:ti,date:ed.date||calSel,time:ed.time||"",who:to,remind:rem,note:ed.note||"",by:edit?edit.by:cfg.me};
-            write({["events/"+id]:o});
+            const u={["events/"+id]:o};if(!edit)u["chat/"+uid()]={type:"event",from:cfg.me,t:Date.now(),event:id,text:ti};write(u);
             if(!edit)notifyOthers({type:"event",title:myName()+" új eseményt írt be",body:ti+" · "+dayLabel(o.date)+(o.time?" "+o.time:"")});
           }
-          calSel=ed.due||ed.date||calSel;close();toast("Mentve");if(tab!=="cal")go("cal");else view.update();
+          calSel=ed.due||ed.date||calSel;close();toast(tab==="cal"?"Mentve":"Mentve a naptárba 📅");if(view&&view.update)view.update();
         }},edit?"Mentés":kind==="task"?(to!==cfg.me&&to!=="all"?"Feladat kérése":"Feladat felvétele"):"Esemény mentése"));
     };
     draw();
@@ -589,7 +751,7 @@ function vMenu(){
       body.replaceChildren();
       if(!matches.length){body.append(h("div",{class:"empty"},h("img",{src:"pets/dog.png",alt:""}),"Még nincs közös kedvenc. Ha mindketten jobbra húztok egy ételt, ide kerül."));return}
       for(const m of matches)body.append(h("div",{class:"item"},h("div",{style:`width:56px;height:56px;border-radius:14px;flex:none;background:#E9D3BC url("${mealImg(m)}") center/cover`}),
-        h("button",{class:"grow",style:"text-align:left",onclick:()=>openRecipe(m)},h("div",{class:"ti"},m.name),h("div",{class:"mu sm b"},infoLine(m))),
+        h("button",{class:"grow",style:"text-align:left",onclick:()=>openRecipe(m)},h("div",{class:"ti"},m.name)),
         h("button",{class:"btn alt s",onclick:()=>pickDay(m)},"Naptárba")));
       return;
     }
@@ -601,17 +763,15 @@ function vMenu(){
     left.slice(0,3).reverse().forEach((m,i,arr)=>deck.append(card(m,i===arr.length-1,arr.length-1-i)));
     body.append(deck,h("div",{class:"vbtns"},
       h("button",{class:"round","aria-label":"Nem kérem",style:"color:var(--mu)",onclick:()=>fling(-1)},ico("x",26,3)),
-      h("button",{class:"round s","aria-label":"Recept",onclick:()=>openRecipe(left[0])},ico("book",22)),
       h("button",{class:"round y","aria-label":"Kérem",style:"color:#fff",onclick:()=>fling(1)},ico("heart",28))));
-    function fling(v){const c=deck.querySelector(".mcard.top");if(!c)return;c.style.transition="transform .3s ease-in,opacity .3s";c.style.transform=`translateX(${v*520}px) rotate(${v*24}deg)`;c.style.opacity="0";setTimeout(()=>vote(left[0],v),220)}
+    function fling(v){const c=deck.querySelector(".mcard.front");if(!c)return;c.style.transition="transform .3s ease-in,opacity .3s";c.style.transform=`translateX(${v*520}px) rotate(${v*24}deg)`;c.style.opacity="0";setTimeout(()=>vote(left[0],v),220)}
     function card(m,top,depth){
       const others1=likesOf(m.id).filter(x=>x.id!==cfg.me);
-      const c=h("article",{"data-id":m.id,class:"mcard"+(top?" top":""),style:`transform:translateY(${depth*10}px) scale(${1-depth*.04})`},
+      const c=h("article",{"data-id":m.id,class:"mcard"+(top?" front":""),style:`transform:translateY(${depth*10}px) scale(${1-depth*.04})`},
         h("div",{class:"ph",style:`background-image:url("${mealImg(m)}"),linear-gradient(145deg,#E9B98A,#B5703F)`},
           others1.length?h("span",{style:"position:absolute;top:14px;left:14px;background:#fff;border-radius:12px;padding:4px 10px 4px 4px;font-size:13px;font-weight:800;display:flex;align-items:center;gap:6px"},petImg(others1[0].id,""),others1[0].name+" már kérte"):null,
           h("span",{class:"stamp yes"},"KÉREM"),h("span",{class:"stamp no"},"NEM")),
-        h("div",{class:"info"},h("h2",{style:"font-size:23px"},m.name),h("div",{class:"mu sm b",style:"margin:2px 0 8px"},infoLine(m)),
-          h("div",{class:"chips"},m.ingredients.slice(0,6).map(x=>h("span",{class:"chip",style:"min-height:28px;background:var(--sand);font-size:12px"},x)))));
+        h("div",{class:"info"},h("h2",{style:"font-size:24px;text-align:center"},m.name)));
       const pi=c.querySelector(".ph img");if(pi){pi.style.cssText="width:24px;height:24px;object-fit:contain"}
       if(top)drag(c,v=>vote(m,v));
       return c;
@@ -626,7 +786,7 @@ function drag(c,cb){
   c.addEventListener("pointermove",e=>{if(!on)return;dx=e.clientX-x0;c.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`;yes.style.opacity=Math.max(0,dx/120);no.style.opacity=Math.max(0,-dx/120)});
   const end=()=>{if(!on)return;on=false;c.style.transition="transform .3s ease,opacity .3s";
     if(Math.abs(dx)>100){const v=dx>0?1:-1;c.style.transform=`translateX(${v*520}px) rotate(${v*24}deg)`;c.style.opacity="0";setTimeout(()=>cb(v),200)}
-    else{c.style.transform="";yes.style.opacity=0;no.style.opacity=0;if(Math.abs(dx)<6)openRecipe(mealById(c.dataset.id)||null)}};
+    else{c.style.transform="";yes.style.opacity=0;no.style.opacity=0}};
   c.addEventListener("pointerup",end);c.addEventListener("pointercancel",end);
 }
 function vote(m,v){
@@ -649,16 +809,12 @@ function pickDay(m){
         h("div",{class:"grow"},h("div",{class:"ti"},dayLabel(ds).replace(/^./,c=>c.toUpperCase())),h("div",{class:"mu sm b"},cur&&mealById(cur.mealId)?"most: "+mealById(cur.mealId).name:"még üres"))))}
   });
 }
-function openRecipe(m){
-  if(!m)return;const r=RINFO[m.id];
+function openRecipe(m){ // csak a kép és a név
+  if(!m)return;
   sheet((b,close)=>{
-    b.append(h("div",{style:`height:190px;border-radius:20px;margin-bottom:12px;background:url("${mealImg(m)}") center/cover,linear-gradient(145deg,#E9B98A,#B5703F)`}),
-      h("h2",{style:"font-size:24px"},m.name),h("div",{class:"mu b sm",style:"margin:2px 0 10px"},infoLine(m)),
-      h("div",{class:"lab"},"Hozzávalók"),
-      h("div",{class:"chips"},m.ingredients.map(x=>h("button",{class:"chip",title:"Listára",onclick:()=>{if(list(T.list).some(y=>y.name.toLowerCase()===x.toLowerCase()))return toast("Már a listán van");write({["list/"+uid()]:{name:x,by:cfg.me,at:Date.now()}});toast(x+" a listán")}},"+ "+x))),
-      r&&r.st?[h("div",{class:"lab"},"Elkészítés"),h("ol",{style:"padding-left:20px;margin:0"},r.st.map(s=>h("li",{style:"margin-bottom:6px"},s)))]:null,
-      r&&r.u?h("p",{class:"sm mu"},"Forrás: mindmegette.hu — ",h("a",{href:"https://www.mindmegette.hu/recept/"+r.u,target:"_blank",style:"color:var(--teal)"},"teljes recept")):null,
-      h("button",{class:"btn block",style:"margin-top:10px",onclick:()=>{close();setTimeout(()=>pickDay(m),320)}},"Naptárba teszem"));
+    b.append(h("div",{style:`height:240px;border-radius:20px;margin-bottom:12px;background:url("${mealImg(m)}") center/cover,linear-gradient(145deg,#E9B98A,#B5703F)`}),
+      h("h2",{style:"font-size:24px;text-align:center;margin-bottom:12px"},m.name),
+      h("button",{class:"btn block",onclick:()=>{close();setTimeout(()=>pickDay(m),320)}},"Naptárba teszem"));
   });
 }
 
@@ -766,6 +922,7 @@ function openSettings(){
     const draw=()=>{b.replaceChildren(h("div",{class:"grab"}),h("h2",{style:"margin-bottom:12px"},"Beállítások"),
       h("div",{class:"card"},field("A neved",name),h("div",{class:"field"},h("span",{},"A kedvenced"),h("div",{class:"petpick"},Object.entries(PETS).map(([k,[n,src]])=>h("button",{class:pet===k?"on":"",onclick:()=>{pet=k;draw()}},h("img",{src,alt:""}),n)))),
         h("button",{class:"btn block",onclick:()=>{write({["members/"+cfg.me+"/name"]:name.value.trim()||me.name,["members/"+cfg.me+"/pet"]:pet});msg.textContent="Mentve."}},"Mentés")),
+      h("div",{class:"card"},h("h2",{},"Widget háttere"),h("div",{class:"chips",style:"margin-top:8px"},[["cream","Krémszínű"],["semi","Félig átlátszó"],["clear","Átlátszó"]].map(([k,l])=>h("button",{class:"chip"+(LS("cd.wstyle","cream")===k?" on":""),onclick:()=>{LSset("cd.wstyle",k);try{N&&N.setWidgetStyle(k)}catch(e){}draw()}},l)))),
       h("div",{class:"card"},h("h2",{},"Háztartás"),h("p",{class:"mu sm b"},members().map(m=>m.name+(m.fcm?" ✓":" (értesítés nincs bekapcsolva)")).join(" · ")),
         h("button",{class:"btn alt block",onclick:()=>{const t="Csatlakozz a CatDog háztartásunkhoz! Telepítsd az appot, válaszd a „Csatlakozom” gombot, és írd be ezt a kódot:\n"+inviteCode();
           if(N)try{N.share(t);return}catch(e){}navigator.clipboard&&navigator.clipboard.writeText(inviteCode());msg.textContent="Meghívó kód kimásolva."}},"🔗 Meghívó küldése"),

@@ -8,7 +8,11 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.widget.RemoteViews
+import java.io.File
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import org.json.JSONObject
@@ -43,10 +47,42 @@ class FcmService : FirebaseMessagingService() {
                 "unread" to (Prefs.get(this).getInt("unread", 0) + 1)
             )
         }
-        Notif.show(this, type, title, body)
+        if (type == "draw") {
+            val img = d["img"] ?: ""
+            val bmp = Drawing.fetch(this, img)
+            Prefs.put(this, "lastFrom" to from, "lastText" to "Rajzolt neked! ✏️", "lastTime" to System.currentTimeMillis(), "lastType" to "draw", "wDraw" to if (bmp != null) "1" else null)
+            Notif.show(this, "msg", title, body, picture = bmp)
+        } else {
+            Notif.show(this, type, title, body)
+        }
         if (type == "buzz") Notif.vibrate(this, Notif.BUZZ)
         CatWidget.refresh(this)
     }
+}
+
+/** Rajz letöltése az adatbázisból, és mentése a widgethez. */
+object Drawing {
+    fun file(ctx: Context) = File(ctx.filesDir, "last_drawing.jpg")
+
+    fun fetch(ctx: Context, imgId: String): Bitmap? {
+        val b = Prefs.base(ctx) ?: return null
+        if (imgId.isEmpty()) return null
+        return try {
+            val (code, body) = Net.http("GET", "$b/img/$imgId.json")
+            if (code != 200 || body == "null") return null
+            val dataUrl = org.json.JSONTokener(body).nextValue() as? String ?: return null
+            val bytes = Base64.decode(dataUrl.substringAfter(","), Base64.DEFAULT)
+            val full = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val k = minOf(1f, 480f / maxOf(full.width, full.height))
+            val bmp = if (k < 1f) Bitmap.createScaledBitmap(full, (full.width * k).toInt(), (full.height * k).toInt(), true) else full
+            file(ctx).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            bmp
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun load(ctx: Context): Bitmap? = try { BitmapFactory.decodeFile(file(ctx).absolutePath) } catch (e: Exception) { null }
 }
 
 /** Emlékeztető értesítés (az app ütemezi az AlarmManagerrel). */
@@ -152,7 +188,7 @@ class CatWidget : AppWidgetProvider() {
                             val m = o.optJSONObject(keys.next()) ?: continue
                             if (m.optString("from") == me) continue
                             val ty = m.optString("type")
-                            if (ty != "msg" && ty != "buzz" && ty != "task") continue
+                            if (ty != "msg" && ty != "buzz" && ty != "task" && ty != "draw") continue
                             if (best == null || m.optLong("t") > best.optLong("t")) best = m
                         }
                         if (best != null) {
@@ -160,6 +196,7 @@ class CatWidget : AppWidgetProvider() {
                             val txt = when (ty) {
                                 "buzz" -> "Megrezgetett! 📳"
                                 "task" -> "Feladatot kért: " + best.optString("text")
+                                "draw" -> "Rajzolt neked! ✏️"
                                 else -> if (best.has("img") && best.optString("text").isEmpty()) "📷 Fotót küldött" else best.optString("text")
                             }
                             Prefs.put(ctx, "lastFrom" to best.optString("from"), "lastText" to txt, "lastTime" to best.optLong("t"), "lastType" to ty)
@@ -231,7 +268,18 @@ class CatWidget : AppWidgetProvider() {
                 val time = p.getLong("lastTime", 0L)
                 val unread = p.getInt("unread", 0)
                 val note = p.getString("wNote", "") ?: ""
-                v.setImageViewResource(R.id.w_pet, petRes(if (who.isEmpty()) "cat" else Prefs.pet(ctx, who)))
+                val drawing = if ((p.getString("wDraw", "") ?: "").isNotEmpty()) Drawing.load(ctx) else null
+                if (drawing != null) v.setImageViewBitmap(R.id.w_pet, drawing)
+                else v.setImageViewResource(R.id.w_pet, petRes(if (who.isEmpty()) "cat" else Prefs.pet(ctx, who)))
+                // háttér: krém / félig átlátszó / átlátszó
+                when (p.getString("wStyle", "cream")) {
+                    "semi" -> v.setInt(R.id.w_root, "setBackgroundResource", R.drawable.w_bg_semi)
+                    "clear" -> {
+                        v.setInt(R.id.w_root, "setBackgroundResource", R.drawable.w_bg_clear)
+                        for (id in intArrayOf(R.id.w_title, R.id.w_meta, R.id.w_mood)) v.setTextColor(id, 0xFFFFFFFF.toInt())
+                    }
+                    else -> v.setInt(R.id.w_root, "setBackgroundResource", R.drawable.w_bg)
+                }
                 v.setTextViewText(R.id.w_meta, listOf(whoName, ago(time)).filter { it.isNotEmpty() }.joinToString(" · "))
                 v.setTextViewText(
                     R.id.w_msg,
@@ -244,6 +292,7 @@ class CatWidget : AppWidgetProvider() {
                 )
                 val mood = when {
                     note.isNotEmpty() -> note
+                    drawing != null -> "Rajzolt neked! ✏️ Koppints rá"
                     lastType == "buzz" && System.currentTimeMillis() - time < 3600000 -> "Izgatottan ugrál!"
                     unread > 0 -> "$unread új üzenet"
                     time > 0 && System.currentTimeMillis() - time > 12 * 3600000 -> "Szundikál… írj neki!"
