@@ -244,13 +244,20 @@ object Push {
         }
     }
 
+    /** A háztartás kulcsa, vagy ha az nincs, az appba épített. */
+    fun saJson(ctx: Context): String {
+        val p = Prefs.str(ctx, "sa")
+        if (p.isNotEmpty()) return p
+        return try { String(Base64.decode(BuildConfig.SA_B64, Base64.DEFAULT), Charsets.UTF_8) } catch (e: Exception) { "" }
+    }
+
     private fun log(ctx: Context, s: String) {
         val t = SimpleDateFormat("MM.dd HH:mm:ss", Locale("hu")).format(Date())
         Prefs.put(ctx, "lastPush" to "$t  $s")
     }
 
     fun send(ctx: Context, tokens: JSONArray, data: JSONObject) {
-        val saStr = Prefs.str(ctx, "sa")
+        val saStr = saJson(ctx)
         if (saStr.isEmpty()) { log(ctx, "Nincs küldőkulcs (cfg/sa) a telefonon"); return }
         if (tokens.length() == 0) { log(ctx, "A másik telefon még nem regisztrált (nincs token)"); return }
         thread {

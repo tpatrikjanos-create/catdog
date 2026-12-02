@@ -24,6 +24,8 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: APK fordítása
+        env:
+          FCM_SA: ${{ secrets.FCM_SA }}
         run: |
           set -o pipefail
           gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log

@@ -195,7 +195,7 @@ class MainActivity : Activity() {
                 .put("fireErr", Prefs.str(ctx, "fireErr"))
                 .put("token", Prefs.str(ctx, "token"))
                 .put("tokenErr", Prefs.str(ctx, "tokenErr"))
-                .put("sa", Prefs.str(ctx, "sa").isNotEmpty())
+                .put("sa", Push.saJson(ctx).contains("private_key"))
                 .put("notifOn", nm.areNotificationsEnabled())
                 .put("lastPush", Prefs.str(ctx, "lastPush"))
                 .put("lastRecv", Prefs.str(ctx, "lastRecv"))

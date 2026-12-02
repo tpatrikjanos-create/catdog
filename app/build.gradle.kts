@@ -16,6 +16,9 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+        // Értesítés-küldő kulcs: a GitHub "FCM_SA" titkos változóból kerül az appba, a repóba nem.
+        val sa = System.getenv("FCM_SA") ?: ""
+        buildConfigField("String", "SA_B64", "\"" + java.util.Base64.getEncoder().encodeToString(sa.trim().toByteArray()) + "\"")
     }
 
     // Közös aláíró kulcs: minden felhőben fordított APK ugyanazzal a kulccsal készül,
