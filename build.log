@@ -1,0 +1,27 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :app
+e: file:///home/runner/work/catdog/catdog/app/build.gradle.kts:21:58: Unresolved reference: util
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1796244732967.json
+
+FAILURE: Build failed with an exception.
+
+* Where:
+Build file '/home/runner/work/catdog/catdog/app/build.gradle.kts' line: 21
+
+* What went wrong:
+Script compilation error:
+
+  Line 21:         buildConfigField("String", "SA_B64", "\"" + java.util.Base64.getEncoder().encodeToString(sa.trim().toByteArray()) + "\"")
+                                                                    ^ Unresolved reference: util
+
+1 error
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 9s
