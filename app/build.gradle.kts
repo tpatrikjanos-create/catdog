@@ -1,3 +1,4 @@
+import java.util.Base64 as B64
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -18,7 +19,7 @@ android {
         versionName = "1.0.$buildNumber"
         // Értesítés-küldő kulcs: a GitHub "FCM_SA" titkos változóból kerül az appba, a repóba nem.
         val sa = System.getenv("FCM_SA") ?: ""
-        buildConfigField("String", "SA_B64", "\"" + java.util.Base64.getEncoder().encodeToString(sa.trim().toByteArray()) + "\"")
+        buildConfigField("String", "SA_B64", "\"" + B64.getEncoder().encodeToString(sa.trim().toByteArray()) + "\"")
     }
 
     // Közös aláíró kulcs: minden felhőben fordított APK ugyanazzal a kulccsal készül,
