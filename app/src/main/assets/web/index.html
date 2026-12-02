@@ -251,7 +251,7 @@ async function connect(){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){flush();if(!live)connect();seen();tokenTries=0;setTimeout(registerToken,1500)}});
 
 /* ================= segédfüggvények az adatokhoz ================= */
-const members=()=>Object.entries(T.members||{}).map(([id,m])=>({id,...m})).sort((a,b)=>(a.joined||0)-(b.joined||0));
+const members=()=>Object.entries(T.members||{}).map(([id,m])=>({id,...m})).filter(m=>m.name||m.id===cfg.me).sort((a,b)=>(a.joined||0)-(b.joined||0));
 const memb=id=>(T.members||{})[id]||{name:"?",pet:"dog"};
 const colorOf=id=>{const i=members().findIndex(m=>m.id===id);return id==="all"?"#F29B4B":COLORS[(i<0?0:i)%COLORS.length]};
 const petImg=(id,cls)=>h("img",{src:(PETS[memb(id).pet]||PETS.dog)[1],alt:memb(id).name,class:cls||""});
@@ -303,7 +303,8 @@ let chT=null;function changed(p){
     if(view&&view.update)view.update();
     if(page)page.update();
     const nav=$(".nav");if(nav){TABS.forEach(([k],i)=>{const b=nav.children[i];const n=k==="chat"&&tab!=="chat"?unread():k==="cart"?list(T.list).length:0;const old=b.querySelector(".badge");if(old)old.remove();if(n)b.append(h("span",{class:"badge"},n>9?"9+":n))})}
-    if(!p||p==="members"||p==="cfg"){syncNative();registerToken()}
+    if(!p||p==="members"||p==="cfg"){syncNative();registerToken();
+      const me=(T.members||{})[cfg.me];if(live&&auth.user&&(!me||!me.name)){const u=auth.user;write({["members/"+cfg.me+"/name"]:u.charAt(0).toUpperCase()+u.slice(1),["members/"+cfg.me+"/pet"]:(me&&me.pet)||(u==="dorina"?"cat":"dog"),["members/"+cfg.me+"/user"]:u,["members/"+cfg.me+"/joined"]:(me&&me.joined)||Date.now()})}}
     if(!p||p==="tasks"||p==="events")scheduleReminders();
     if(N)try{N.refreshWidget()}catch(e){}
   },60);
@@ -346,8 +347,9 @@ function loginScreen(){
       // saját profil: ha még nincs az adatbázisban, most jön létre
       const g=await dbFetch("/members/"+auth.uid+".json");
       if(!g.ok)throw new Error(g.status===401?"Ez a felhasználó nincs engedélyezve az adatbázisban (szabályok).":"Adatbázis hiba ("+g.status+")");
-      if(!(await g.json())){const name=nm.value.trim()||u.charAt(0).toUpperCase()+u.slice(1);
-        const r=await dbFetch("/members/"+auth.uid+".json",{method:"PUT",body:JSON.stringify({name,pet,user:u,joined:Date.now()})});
+      const rec=await g.json();
+      if(!rec||!rec.name){const name=nm.value.trim()||u.charAt(0).toUpperCase()+u.slice(1);
+        const r=await dbFetch("/members/"+auth.uid+".json",{method:"PATCH",body:JSON.stringify({name,pet:mode==="up"?pet:(u==="dorina"?"cat":"dog"),user:u,joined:(rec&&rec.joined)||Date.now()})});
         if(!r.ok)throw new Error("Adatbázis hiba ("+r.status+")")}
       connect();render();syncNative();setTimeout(registerToken,1500);buzz(20);
     }catch(e){busy=false;cfg={};LSset("cd.cfg2",{});err=/fetch|network/i.test(e.message)?"Nincs internet, vagy nem érem el a szervert.":e.message;if(err.includes("szabály")){auth={};LSset("cd.auth",{})}draw()}
@@ -969,6 +971,7 @@ function notifCard(){
   const draw=()=>{
     if(!N){box.replaceChildren(h("h2",{},"Értesítések"),h("p",{class:"mu sm b"},"Csak az Android appban."));return}
     let d={};try{d=JSON.parse(N.diag())}catch(e){}
+    if(!d.token){if(!draw.n){draw.n=1;try{N.retryFirebase()}catch(e){}}setTimeout(()=>{if(box.isConnected)draw()},3000)}
     const mine=memb(cfg.me).fcm, other=others();
     box.replaceChildren(h("h2",{},"Értesítések"),
       row(d.notifOn,d.notifOn?"Engedélyezve a telefonon":"Ki vannak kapcsolva a telefonon",d.notifOn?null:h("button",{class:"btn s",style:"margin-top:6px",onclick:()=>N.openNotifSettings()},"Bekapcsolás")),
