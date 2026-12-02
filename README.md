@@ -10,7 +10,7 @@ A legfrissebb APK a **Releases** alatt van (`CatDog.apk`). Telefonon nyisd meg, 
 2. **Szabályok**: az appban Beállítások → Firebase-szabályok másolása → Realtime Database → Rules → Publish.
 3. **Meghívó**: Beállítások → Meghívó küldése. A másik a „Csatlakozom” gombbal és a kóddal lép be.
 4. **Értesítések** (egyszer, egy telefonon):
-   - Firebase konzol → Projekt beállítások → *Android app hozzáadása*, csomagnév: `com.tpj.catdog` → töltsd le a `google-services.json`-t, és másold be a tartalmát az appba.
+   - Firebase konzol → Projekt beállítások → *Android app hozzáadása*, csomagnév: `com.catdog.catdog` → töltsd le a `google-services.json`-t, és másold be a tartalmát az appba.
    - Google Cloud konzol → IAM → Szolgáltatásfiókok → új fiók *Firebase Cloud Messaging API Admin* szereppel → Kulcsok → JSON kulcs. A tartalmát másold be az appba.
    - Ezek a háztartás adatbázisában tárolódnak, nem ebben a repóban.
 5. **Bankkivonat**: Beállítások → Claude API-kulcs. A PDF-et a Claude Haiku olvassa.

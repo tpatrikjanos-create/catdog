@@ -123,6 +123,8 @@ const N=window.CatDog||null; // natív híd (Android). Böngészőben null.
 const $=(s,r=document)=>r.querySelector(s);
 const LS=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 const LSset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+/* append/replaceChildren: a null/false/tömb elemeket kezeli (különben "null" szöveg jelenne meg) */
+for(const P of[Element.prototype,DocumentFragment.prototype])for(const fn of["append","replaceChildren"]){const o=P[fn];P[fn]=function(...a){return o.apply(this,a.flat(Infinity).filter(x=>x!=null&&x!==false))}}
 function h(tag,props,...kids){
   const el=document.createElement(tag);
   for(const k in props||{}){const v=props[k];if(v==null||v===false)continue;
@@ -280,43 +282,36 @@ function sheet(build){
 window.cdBack=()=>{if($(".match")){$(".match").remove();return true}if(sheetClose){sheetClose();return true}if(tab!=="chat"){go("chat");return true}return false};
 const field=(label,input)=>h("label",{class:"field"},h("span",{},label),input);
 
-/* ================= Bejelentkezés / háztartás ================= */
+/* ================= Profilválasztás ================= */
+// A saját háztartásotok beépítve: nem kell címet vagy kódot beírni.
+const HOME={db:"https://haztartas-tpj-default-rtdb.europe-west1.firebasedatabase.app",sp:"9c8d0bb79e16d610715eb4e39836bb5d"};
 function onboarding(){
-  let mode="new",pet="dog";
   const wrap=h("div",{class:"onb"});
+  let adding=false,pet="dog",ms=null,err="",joinOther=false;
+  const load=async()=>{try{const r=await fetch(HOME.db+"/h/"+HOME.sp+"/members.json");const j=await r.json();ms=j||{};err=""}catch(e){err="Nincs internet, vagy nem érem el az adatbázist.";ms=ms||{}}draw()};
+  const pick=(id,db,sp)=>{cfg={db:db||HOME.db,sp:sp||HOME.sp,me:id};LSset("cd.cfg",cfg);T={};pending={};connect();render();syncNative();setTimeout(registerToken,1500);buzz(20);toast("Szia, "+((ms||{})[id]||{}).name+"!")};
   const draw=()=>{
-    const name=h("input",{placeholder:"Pl. Patrik",value:LS("cd.name","")});
-    const db=h("input",{placeholder:"https://projekt-default-rtdb.europe-west1.firebasedatabase.app",inputMode:"url"});
+    const list0=Object.entries(ms||{}).sort((a,b)=>(a[1].joined||0)-(b[1].joined||0));
+    const name=h("input",{placeholder:"Pl. Bence"});
     const code=h("input",{placeholder:"CD1.…"});
-    const err=h("div",{class:"sm b",style:"color:var(--coral);min-height:18px"});
-    const pp=h("div",{class:"petpick"},Object.entries(PETS).map(([k,[n,src]])=>h("button",{class:pet===k?"on":"",onclick:()=>{pet=k;draw()}},h("img",{src,alt:""}),n)));
     wrap.replaceChildren(
-      h("div",{style:"display:flex;justify-content:center;gap:0;margin-bottom:6px"},h("img",{src:"pets/dog.png",style:"width:96px;height:96px;object-fit:contain"}),h("img",{src:"pets/cat.png",style:"width:96px;height:96px;object-fit:contain"})),
-      h("h1",{style:"text-align:center;font-size:34px"},"CatDog"),
-      h("p",{class:"mu b",style:"text-align:center;margin:4px 0 18px"},"Chat, naptár, bevásárlólista és menü — közösen."),
-      h("div",{class:"seg"},h("button",{class:mode==="new"?"on":"",onclick:()=>{mode="new";draw()}},"Új háztartás"),h("button",{class:mode==="join"?"on":"",onclick:()=>{mode="join";draw()}},"Csatlakozom")),
-      field("A neved",name),
-      h("div",{class:"field"},h("span",{},"A kedvenced"),pp),
-      mode==="new"?field("Firebase adatbázis címe",db):field("Meghívó kód (a másiktól kapod)",code),
-      mode==="new"?h("p",{class:"mu sm",style:"margin:-4px 2px 12px"},"Firebase konzol → Realtime Database → a lap tetején lévő https://… cím."):null,
-      err,
-      h("button",{class:"btn block",onclick:async e=>{
-        const n=name.value.trim();if(!n){err.textContent="Írd be a neved.";return}
-        let dbu,sp;
-        if(mode==="new"){dbu=db.value.trim().replace(/\/+$/,"");if(!/^https:\/\/.+/.test(dbu)){err.textContent="Az adatbázis címe https://-sel kezdődik.";return}
-          sp=(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,"")}
-        else{try{const j=JSON.parse(atob(code.value.trim().replace(/^CD1\./,"").replace(/-/g,"+").replace(/_/g,"/")));dbu=j.db;sp=j.sp}catch(x){err.textContent="Ez nem érvényes meghívó kód.";return}}
-        e.currentTarget.disabled=true;err.textContent="Kapcsolódás…";
-        try{const r=await fetch(dbu+"/h/"+sp+"/members.json?shallow=true");if(!r.ok)throw new Error("HTTP "+r.status)}
-        catch(x){err.textContent="Nem érem el az adatbázist ("+x.message+"). Ellenőrizd a címet és a szabályokat.";e.currentTarget.disabled=false;return}
-        const me=uid();LSset("cd.name",n);
-        cfg={db:dbu,sp,me};LSset("cd.cfg",cfg);T={};pending={};
-        write({["members/"+me]:{name:n,pet,joined:Date.now()}});
-        connect();render();syncNative();setTimeout(registerToken,1500);
-        toast(mode==="new"?"Kész! Hívd meg a másikat a beállításokban.":"Csatlakoztál!");
-      }},mode==="new"?"Háztartás létrehozása":"Csatlakozás"));
+      h("h1",{style:"text-align:center;font-size:34px;margin-top:10px"},"CatDog"),
+      h("p",{class:"mu b",style:"text-align:center;margin:4px 0 22px"},"Ki vagy?"),
+      ms==null?h("div",{class:"empty"},"Betöltés…"):null,
+      err?h("p",{class:"b",style:"color:var(--coral);text-align:center"},err," ",h("button",{class:"btn alt s",onclick:load},"Újra")):null,
+      h("div",{class:"petpick",style:"grid-template-columns:repeat(2,1fr);gap:12px"},list0.map(([id,m])=>h("button",{style:"padding:14px",onclick:()=>pick(id)},
+        h("img",{src:(PETS[m.pet]||PETS.dog)[1],alt:"",style:"height:120px"}),h("div",{class:"f",style:"font-size:20px;margin-top:4px"},m.name)))),
+      adding?h("div",{class:"card",style:"margin-top:14px"},field("Név",name),
+        h("div",{class:"field"},h("span",{},"Kedvenc"),h("div",{class:"petpick"},Object.entries(PETS).map(([k,[n,src]])=>h("button",{class:pet===k?"on":"",onclick:()=>{pet=k;draw()}},h("img",{src,alt:""}),n)))),
+        h("button",{class:"btn block",onclick:async e=>{const n=name.value.trim();if(!n)return name.focus();e.currentTarget.disabled=true;const id=uid();
+          try{await fetch(HOME.db+"/h/"+HOME.sp+"/members/"+id+".json",{method:"PUT",body:JSON.stringify({name:n,pet,joined:Date.now()})});ms[id]={name:n,pet};pick(id)}catch(x){toast("Nem sikerült: "+x.message);e.currentTarget.disabled=false}}},"Profil létrehozása"))
+        :h("button",{class:"btn ghost block",style:"margin-top:14px",onclick:()=>{adding=true;draw()}},"+ Új profil (családtag)"),
+      joinOther?h("div",{class:"card",style:"margin-top:10px"},field("Meghívó kód másik háztartáshoz",code),
+        h("button",{class:"btn block",onclick:async()=>{try{const j=JSON.parse(atob(code.value.trim().replace(/^CD1\./,"").replace(/-/g,"+").replace(/_/g,"/")));
+          const r=await fetch(j.db+"/h/"+j.sp+"/members.json");const mm=(await r.json())||{};HOME.db=j.db;HOME.sp=j.sp;ms=mm;joinOther=false;draw()}catch(x){toast("Ez nem érvényes kód")}}},"Megnyitás"))
+        :h("button",{class:"sm b mu",style:"display:block;margin:16px auto 0;text-decoration:underline",onclick:()=>{joinOther=true;draw()}},"Másik háztartás kóddal"));
   };
-  draw();return wrap;
+  draw();load();return wrap;
 }
 const inviteCode=()=>"CD1."+btoa(JSON.stringify({db:cfg.db,sp:cfg.sp})).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 
@@ -776,10 +771,10 @@ function openSettings(){
           if(N)try{N.share(t);return}catch(e){}navigator.clipboard&&navigator.clipboard.writeText(inviteCode());msg.textContent="Meghívó kód kimásolva."}},"🔗 Meghívó küldése"),
         h("p",{class:"mu sm",style:"word-break:break-all;margin:8px 2px 0"},inviteCode())),
       h("div",{class:"card"},h("h2",{},"Értesítések (egyszer kell beállítani)"),
-        h("p",{class:"mu sm b"},c.fb&&c.fb.projectId?"✓ Firebase: "+c.fb.projectId:"Firebase konzol → Projekt beállítások → Android app hozzáadása (com.tpj.catdog) → töltsd le a google-services.json-t, és másold be ide a tartalmát."),gs,
-        h("p",{class:"mu sm b"},c.sa?"✓ Szolgáltatásfiók megadva":"Google Cloud konzol → IAM → Szolgáltatásfiókok → új fiók „Firebase Cloud Messaging API Admin” szereppel → Kulcsok → JSON. A fájl tartalmát másold ide."),sa,
+        h("p",{class:"mu sm b"},c.fb&&c.fb.projectId?"✓ Firebase: "+c.fb.projectId:"Firebase konzol → Projekt beállítások → Android app (com.catdog.catdog) → google-services.json tartalma ide."),c.fb&&c.fb.projectId?null:gs,
+        h("p",{class:"mu sm b"},c.sa?"✓ Szolgáltatásfiók megadva (új kulcshoz illeszd be alább)":"Google Cloud konzol → IAM → Szolgáltatásfiókok → új fiók „Firebase Cloud Messaging API Admin” szereppel → Kulcsok → JSON. A fájl tartalmát másold ide."),sa,
         h("button",{class:"btn block",style:"margin-top:8px",onclick:()=>{const u={};
-          try{if(gs.value.trim()){const g=JSON.parse(gs.value);const cl=(g.client||[]).find(x=>x.client_info&&x.client_info.android_client_info&&x.client_info.android_client_info.package_name==="com.tpj.catdog")||(g.client||[])[0];
+          try{if(gs.value.trim()){const g=JSON.parse(gs.value);const cl=(g.client||[]).find(x=>x.client_info&&x.client_info.android_client_info&&x.client_info.android_client_info.package_name==="com.catdog.catdog")||(g.client||[])[0];
             u["cfg/fb"]={projectId:g.project_info.project_id,senderId:g.project_info.project_number,appId:cl.client_info.mobilesdk_app_id,apiKey:cl.api_key[0].current_key}}
             if(sa.value.trim()){const s=JSON.parse(sa.value);if(!s.private_key||!s.client_email)throw new Error("hiányzik a private_key");u["cfg/sa"]=JSON.stringify({client_email:s.client_email,private_key:s.private_key,project_id:s.project_id})}}
           catch(e){msg.style.color="var(--coral)";msg.textContent="Hibás JSON: "+e.message;return}
@@ -790,8 +785,7 @@ function openSettings(){
       h("div",{class:"card"},h("h2",{},"Firebase-szabályok"),h("p",{class:"mu sm b"},"Realtime Database → Rules: ezt illeszd be, hogy csak a háztartás titkos kódjával lehessen olvasni."),
         h("button",{class:"btn alt block",onclick:()=>{navigator.clipboard&&navigator.clipboard.writeText(RULES);msg.textContent="Szabályok kimásolva."}},"📋 Szabályok másolása")),
       msg,
-      h("button",{class:"btn ghost block",style:"color:var(--coral)",onclick:()=>{if(!confirm("Kilépsz ebből a háztartásból ezen a telefonon? Az adatok megmaradnak a többieknél."))return;
-        write({["members/"+cfg.me]:null});setTimeout(()=>{cfg={};LSset("cd.cfg",cfg);T={};LSset("cd.T",{});sources.forEach(s=>s.close());close();render()},800)}},"Kilépés a háztartásból"),
+      h("button",{class:"btn ghost block",onclick:()=>{cfg={};LSset("cd.cfg",cfg);T={};LSset("cd.T",{});sources.forEach(s=>s.close());close();render()}},"Profilváltás"),
       h("p",{class:"mu sm",style:"text-align:center"},"CatDog "+(N&&N.version?N.version():"web")));};
     draw();
   });
