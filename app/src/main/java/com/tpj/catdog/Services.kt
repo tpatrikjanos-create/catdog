@@ -37,7 +37,7 @@ class FcmService : FirebaseMessagingService() {
         val type = d["type"] ?: "msg"
         val title = d["title"] ?: "CatDog"
         val body = d["body"] ?: ""
-        val from = d["from"] ?: ""
+        val from = d["sender"] ?: ""
         if (type == "msg" || type == "buzz") {
             Prefs.put(
                 this,

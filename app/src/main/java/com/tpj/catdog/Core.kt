@@ -264,7 +264,13 @@ object Push {
                 val keys = data.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
-                    d.put(k, data.opt(k)?.toString() ?: "")
+                    // a "from" és a google./gcm. kezdetű kulcsok foglaltak az FCM-ben
+                    val key = when {
+                        k == "from" -> "sender"
+                        k == "notification" || k == "message_type" || k.startsWith("google.") || k.startsWith("gcm.") -> "x_$k"
+                        else -> k
+                    }
+                    d.put(key, data.opt(k)?.toString() ?: "")
                 }
                 for (i in 0 until tokens.length()) {
                     val msg = JSONObject().put(
