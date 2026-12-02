@@ -239,7 +239,8 @@ function syncNative(){
   try{N.syncState(JSON.stringify({db:cfg.db,sp:cfg.sp,me:cfg.me,members:T.members||{}}))}catch(e){}
   const c=T.cfg||{};
   if(c.fb&&c.fb.projectId)try{N.initFirebase(JSON.stringify(c.fb))}catch(e){}
-  if(c.sa)try{N.setSa(typeof c.sa==="string"?c.sa:JSON.stringify(c.sa))}catch(e){}
+  // a küldőkulcs már a szerveren van: a régi példányt eltávolítjuk az adatbázisból és a telefonról
+  if(c.sa){write({"cfg/sa":null});try{N.forgetSa()}catch(e){}}
 }
 let tokenTries=0;
 function registerToken(){
@@ -918,14 +919,12 @@ function notifCard(){
   const draw=()=>{
     if(!N){box.replaceChildren(h("h2",{},"Értesítések"),h("p",{class:"mu sm b"},"Csak az Android appban."));return}
     let d={};try{d=JSON.parse(N.diag())}catch(e){}
-    if(!d.sa&&!draw.tried){draw.tried=1;try{N.retryFirebase()}catch(e){}setTimeout(draw,3000)}
     const mine=memb(cfg.me).fcm, other=others();
     box.replaceChildren(h("h2",{},"Értesítések"),
       row(d.notifOn,d.notifOn?"Engedélyezve a telefonon":"Ki vannak kapcsolva a telefonon",d.notifOn?null:h("button",{class:"btn s",style:"margin-top:6px",onclick:()=>N.openNotifSettings()},"Bekapcsolás")),
       row(d.firebase,d.firebase?"Firebase elindult":"Firebase nem indult el",d.fireErr||null),
       row(!!d.token,d.token?"A telefon regisztrált":"Még nincs regisztrálva (pár mp)",d.tokenErr||null),
       row(!!d.token&&mine===d.token,mine===d.token?"Az adatbázis ismeri ezt a telefont":"Az adatbázisban még nincs bent ez a telefon"),
-      row(!!d.sa,d.sa?"Küldőkulcs megvan":"Küldőkulcs keresése az adatbázisban…"),
       ...other.map(m=>row(!!m.fcm,m.fcm?m.name+" telefonja regisztrált":m.name+" még nem nyitotta meg az új appot")),
       d.lastPush?h("p",{class:"mu sm",style:"word-break:break-word;margin-top:6px"},"Utolsó küldés: "+d.lastPush):null,
       d.lastRecv?h("p",{class:"mu sm",style:"margin-top:2px"},"Utolsó fogadott: "+d.lastRecv):null,
@@ -941,7 +940,6 @@ function openSettings(){
     const me=memb(cfg.me);let pet=me.pet||"dog";
     const name=h("input",{value:me.name||""});
     const c=T.cfg||{};
-    const sa=h("textarea",{placeholder:"Szolgáltatásfiók JSON kulcs tartalma"});
     const ck=h("input",{type:"password",placeholder:"sk-ant-…",value:c.claudeKey||""});
     const msg=h("div",{class:"sm b",style:"color:var(--teal);min-height:18px;margin:6px 2px"});let adv=false;
     const draw=()=>{b.replaceChildren(h("div",{class:"grab"}),h("h2",{style:"margin-bottom:12px"},"Beállítások"),
@@ -955,8 +953,6 @@ function openSettings(){
       adv?h("div",{class:"card"},h("h2",{},"Haladó"),
         h("p",{class:"mu sm b"},"Claude API-kulcs (Haiku olvassa a PDF-et). Közös, elég egyszer megadni."),ck,
         h("button",{class:"btn block",style:"margin-top:8px",onclick:()=>{write({"cfg/claudeKey":ck.value.trim()||null});msg.textContent="Mentve."}},"Mentés"),
-        h("p",{class:"mu sm b",style:"margin-top:14px"},c.sa?"✓ Értesítés-küldő kulcs megvan. Csere esetén illeszd be az újat:":"Értesítés-küldő kulcs (szolgáltatásfiók JSON):"),sa,
-        h("button",{class:"btn alt block",style:"margin-top:8px",onclick:()=>{try{const x=JSON.parse(sa.value);if(!x.private_key||!x.client_email)throw new Error("hiányzik a private_key");write({"cfg/sa":JSON.stringify({client_email:x.client_email,private_key:x.private_key,project_id:x.project_id})});sa.value="";msg.textContent="Mentve."}catch(e){msg.textContent="Hibás JSON: "+e.message}}},"Kulcs mentése"),
         h("button",{class:"btn alt block",style:"margin-top:8px",onclick:()=>{navigator.clipboard&&navigator.clipboard.writeText(RULES);msg.textContent="Szabályok kimásolva."}},"📋 Firebase-szabályok másolása"),
         h("p",{class:"mu sm",style:"word-break:break-all;margin:8px 2px 0"},"Meghívó kód: "+inviteCode())):null,
       msg,

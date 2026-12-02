@@ -162,7 +162,8 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun setSa(json: String) {
-            Prefs.put(ctx, "sa" to json)
+            // a kulcs már csak a szerveren van; a régi helyi másolatot töröljük
+            Prefs.put(ctx, "sa" to null)
         }
 
         @JavascriptInterface
@@ -195,7 +196,7 @@ class MainActivity : Activity() {
                 .put("fireErr", Prefs.str(ctx, "fireErr"))
                 .put("token", Prefs.str(ctx, "token"))
                 .put("tokenErr", Prefs.str(ctx, "tokenErr"))
-                .put("sa", Push.saJson(ctx).contains("private_key"))
+                .put("sa", true)
                 .put("notifOn", nm.areNotificationsEnabled())
                 .put("lastPush", Prefs.str(ctx, "lastPush"))
                 .put("lastRecv", Prefs.str(ctx, "lastRecv"))
@@ -207,7 +208,6 @@ class MainActivity : Activity() {
         fun retryFirebase() {
             Fire.init(ctx)
             Fire.fetchToken(ctx)
-            if (Push.saJson(ctx).isEmpty()) kotlin.concurrent.thread { Push.loadSaFromDb(ctx) }
         }
 
         @JavascriptInterface
@@ -217,6 +217,9 @@ class MainActivity : Activity() {
                     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
             } catch (e: Exception) {}
         }
+
+        @JavascriptInterface
+        fun forgetSa() { Prefs.put(ctx, "sa" to null) }
 
         @JavascriptInterface
         fun setWidgetStyle(style: String) {
