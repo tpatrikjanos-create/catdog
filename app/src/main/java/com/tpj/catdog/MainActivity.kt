@@ -186,6 +186,37 @@ class MainActivity : Activity() {
             } catch (e: Exception) {}
         }
 
+        /** Értesítések állapota a hibakereséshez. */
+        @JavascriptInterface
+        fun diag(): String {
+            val nm = androidx.core.app.NotificationManagerCompat.from(ctx)
+            return JSONObject()
+                .put("firebase", com.google.firebase.FirebaseApp.getApps(ctx).isNotEmpty())
+                .put("fireErr", Prefs.str(ctx, "fireErr"))
+                .put("token", Prefs.str(ctx, "token"))
+                .put("tokenErr", Prefs.str(ctx, "tokenErr"))
+                .put("sa", Prefs.str(ctx, "sa").isNotEmpty())
+                .put("notifOn", nm.areNotificationsEnabled())
+                .put("lastPush", Prefs.str(ctx, "lastPush"))
+                .put("lastRecv", Prefs.str(ctx, "lastRecv"))
+                .put("version", version())
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun retryFirebase() {
+            Fire.init(ctx)
+            Fire.fetchToken(ctx)
+        }
+
+        @JavascriptInterface
+        fun openNotifSettings() {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+            } catch (e: Exception) {}
+        }
+
         @JavascriptInterface
         fun setWidgetStyle(style: String) {
             Prefs.put(ctx, "wStyle" to style)

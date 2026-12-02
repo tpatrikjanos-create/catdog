@@ -24,6 +24,9 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.PKCS8EncodedKeySpec
@@ -154,8 +157,7 @@ object Fire {
                 fetchToken(ctx)
                 return true
             }
-            val js = Prefs.str(ctx, "fb")
-            if (js.isEmpty()) return false
+            val js = Prefs.str(ctx, "fb").ifEmpty { DEFAULT_FB }
             val o = JSONObject(js)
             val opts = FirebaseOptions.Builder()
                 .setProjectId(o.getString("projectId"))
@@ -164,12 +166,17 @@ object Fire {
                 .setGcmSenderId(o.getString("senderId"))
                 .build()
             FirebaseApp.initializeApp(ctx, opts)
+            Prefs.put(ctx, "fireErr" to null)
             fetchToken(ctx)
             return true
         } catch (e: Exception) {
+            Prefs.put(ctx, "fireErr" to (e.javaClass.simpleName + ": " + e.message))
             return false
         }
     }
+
+    /** A Firebase nyilvános azonosítói (nem titkos adatok) – így az értesítés akkor is indul, ha az adatbázis még nem töltött be. */
+    const val DEFAULT_FB = "{\"projectId\":\"haztartas-tpj\",\"appId\":\"1:391295851251:android:33078b272fd45b1126f586\",\"apiKey\":\"AIzaSyAwREU5AzaDuJYXhdept1SFyxhMv2EQKEw\",\"senderId\":\"391295851251\"}"
 
     fun fetchToken(ctx: Context) {
         try {
@@ -178,8 +185,12 @@ object Fire {
                     Prefs.put(ctx, "token" to t)
                 }
                 if (t != null) Net.saveToken(ctx, t)
+                Prefs.put(ctx, "tokenErr" to null)
+            }.addOnFailureListener { e ->
+                Prefs.put(ctx, "tokenErr" to (e.javaClass.simpleName + ": " + e.message))
             }
         } catch (e: Exception) {
+            Prefs.put(ctx, "tokenErr" to (e.javaClass.simpleName + ": " + e.message))
         }
     }
 }
@@ -190,6 +201,8 @@ object Push {
     @Volatile private var expires = 0L
 
     private fun b64(b: ByteArray): String = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+
+    @Volatile var lastErr = ""
 
     private fun token(sa: JSONObject): String? {
         val cached = accessToken
@@ -219,26 +232,34 @@ object Push {
                 "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=$jwt",
                 mapOf("Content-Type" to "application/x-www-form-urlencoded")
             )
-            if (code != 200) return null
+            if (code != 200) { lastErr = "Google bejelentkezés hiba ($code): " + body.take(300); return null }
             val o = JSONObject(body)
             val t = o.getString("access_token")
             accessToken = t
             expires = System.currentTimeMillis() + (o.optLong("expires_in", 3600) - 120) * 1000
             t
         } catch (e: Exception) {
+            lastErr = "Kulcs hiba: " + e.javaClass.simpleName + " " + e.message
             null
         }
     }
 
+    private fun log(ctx: Context, s: String) {
+        val t = SimpleDateFormat("MM.dd HH:mm:ss", Locale("hu")).format(Date())
+        Prefs.put(ctx, "lastPush" to "$t  $s")
+    }
+
     fun send(ctx: Context, tokens: JSONArray, data: JSONObject) {
         val saStr = Prefs.str(ctx, "sa")
-        if (saStr.isEmpty() || tokens.length() == 0) return
+        if (saStr.isEmpty()) { log(ctx, "Nincs küldőkulcs (cfg/sa) a telefonon"); return }
+        if (tokens.length() == 0) { log(ctx, "A másik telefon még nem regisztrált (nincs token)"); return }
         thread {
             try {
                 val sa = JSONObject(saStr)
                 var project = sa.optString("project_id", "")
                 if (project.isEmpty()) project = try { JSONObject(Prefs.str(ctx, "fb")).optString("projectId", "") } catch (e: Exception) { "" }
-                val at = token(sa) ?: return@thread
+                val at = token(sa) ?: run { log(ctx, lastErr); return@thread }
+                val results = StringBuilder()
                 val d = JSONObject()
                 val keys = data.keys()
                 while (keys.hasNext()) {
@@ -252,12 +273,15 @@ object Push {
                             .put("data", d)
                             .put("android", JSONObject().put("priority", "high"))
                     )
-                    Net.http(
+                    val (code, body) = Net.http(
                         "POST", "https://fcm.googleapis.com/v1/projects/$project/messages:send", msg.toString(),
                         mapOf("Authorization" to "Bearer $at", "Content-Type" to "application/json; charset=utf-8")
                     )
+                    results.append(if (code == 200) "OK ✓ " else "HIBA $code: " + body.take(300) + " ")
                 }
+                log(ctx, results.toString().trim())
             } catch (e: Exception) {
+                log(ctx, "Küldési hiba: " + e.message)
             }
         }
     }

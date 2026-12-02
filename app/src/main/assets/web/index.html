@@ -218,7 +218,7 @@ function connect(){
     sources.push(es);
   }
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){flush();if(!live)connect();seen()}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){flush();if(!live)connect();seen();tokenTries=0;setTimeout(registerToken,1500)}});
 
 /* ================= segédfüggvények az adatokhoz ================= */
 const members=()=>Object.entries(T.members||{}).map(([id,m])=>({id,...m})).sort((a,b)=>(a.joined||0)-(b.joined||0));
@@ -244,6 +244,7 @@ function syncNative(){
 let tokenTries=0;
 function registerToken(){
   if(!N||!cfg.me)return;
+  if(!(T.cfg||{}).fb)try{N.retryFirebase()}catch(e){}
   let t="";try{t=N.token()}catch(e){}
   if(t&&memb(cfg.me).fcm!==t){write({["members/"+cfg.me+"/fcm"]:t})}
   else if(!t&&tokenTries++<20)setTimeout(registerToken,3000);
@@ -910,37 +911,53 @@ function reviewStatement(items){
 
 /* ================= BEÁLLÍTÁSOK ================= */
 const RULES='{\n  "rules": {\n    ".read": false,\n    ".write": false,\n    "h": { "$space": { ".read": true, ".write": true } }\n  }\n}';
+/* Értesítések állapota: minden lépést megmutat, és tud magának is próbát küldeni. */
+function notifCard(){
+  const box=h("div",{class:"card"});
+  const row=(ok,t,extra)=>h("p",{class:"sm b",style:"margin:6px 0;color:"+(ok?"var(--teal)":"var(--coral)")},(ok?"✓ ":"✗ ")+t,extra?h("span",{class:"mu",style:"display:block;font-weight:600;word-break:break-word"},extra):null);
+  const draw=()=>{
+    if(!N){box.replaceChildren(h("h2",{},"Értesítések"),h("p",{class:"mu sm b"},"Csak az Android appban."));return}
+    let d={};try{d=JSON.parse(N.diag())}catch(e){}
+    const mine=memb(cfg.me).fcm, other=others();
+    box.replaceChildren(h("h2",{},"Értesítések"),
+      row(d.notifOn,d.notifOn?"Engedélyezve a telefonon":"Ki vannak kapcsolva a telefonon",d.notifOn?null:h("button",{class:"btn s",style:"margin-top:6px",onclick:()=>N.openNotifSettings()},"Bekapcsolás")),
+      row(d.firebase,d.firebase?"Firebase elindult":"Firebase nem indult el",d.fireErr||null),
+      row(!!d.token,d.token?"A telefon regisztrált":"Még nincs regisztrálva (pár mp)",d.tokenErr||null),
+      row(!!d.token&&mine===d.token,mine===d.token?"Az adatbázis ismeri ezt a telefont":"Az adatbázisban még nincs bent ez a telefon"),
+      row(!!d.sa,d.sa?"Küldőkulcs megvan":"Nincs küldőkulcs (Haladó)"),
+      ...other.map(m=>row(!!m.fcm,m.fcm?m.name+" telefonja regisztrált":m.name+" még nem nyitotta meg az új appot")),
+      d.lastPush?h("p",{class:"mu sm",style:"word-break:break-word;margin-top:6px"},"Utolsó küldés: "+d.lastPush):null,
+      d.lastRecv?h("p",{class:"mu sm",style:"margin-top:2px"},"Utolsó fogadott: "+d.lastRecv):null,
+      h("div",{style:"display:flex;gap:8px;margin-top:10px"},
+        h("button",{class:"btn alt",style:"flex:1",onclick:()=>{if(!d.token){N.retryFirebase();toast("Újrapróbálom…");return setTimeout(draw,4000)}
+          N.push(JSON.stringify([d.token]),JSON.stringify({type:"msg",title:"CatDog",body:"Ez egy próba magadnak 🐾",from:"test",sp:cfg.sp}));toast("Küldés magadnak…");setTimeout(draw,4000)}},"Próba magamnak"),
+        h("button",{class:"btn",style:"flex:1",onclick:()=>{notifyOthers({type:"msg",title:myName(),body:"Próba értesítés 🐾"});toast("Elküldve");setTimeout(draw,4000)}},other.length===1?"Próba → "+other[0].name:"Próba a többieknek")));
+  };
+  draw();registerToken();return box;
+}
 function openSettings(){
   sheet((b,close)=>{
     const me=memb(cfg.me);let pet=me.pet||"dog";
     const name=h("input",{value:me.name||""});
     const c=T.cfg||{};
-    const gs=h("textarea",{placeholder:"google-services.json tartalma"});
     const sa=h("textarea",{placeholder:"Szolgáltatásfiók JSON kulcs tartalma"});
     const ck=h("input",{type:"password",placeholder:"sk-ant-…",value:c.claudeKey||""});
-    const msg=h("div",{class:"sm b",style:"color:var(--teal);min-height:18px;margin:6px 2px"});
+    const msg=h("div",{class:"sm b",style:"color:var(--teal);min-height:18px;margin:6px 2px"});let adv=false;
     const draw=()=>{b.replaceChildren(h("div",{class:"grab"}),h("h2",{style:"margin-bottom:12px"},"Beállítások"),
       h("div",{class:"card"},field("A neved",name),h("div",{class:"field"},h("span",{},"A kedvenced"),h("div",{class:"petpick"},Object.entries(PETS).map(([k,[n,src]])=>h("button",{class:pet===k?"on":"",onclick:()=>{pet=k;draw()}},h("img",{src,alt:""}),n)))),
         h("button",{class:"btn block",onclick:()=>{write({["members/"+cfg.me+"/name"]:name.value.trim()||me.name,["members/"+cfg.me+"/pet"]:pet});msg.textContent="Mentve."}},"Mentés")),
       h("div",{class:"card"},h("h2",{},"Widget háttere"),h("div",{class:"chips",style:"margin-top:8px"},[["cream","Krémszínű"],["semi","Félig átlátszó"],["clear","Átlátszó"]].map(([k,l])=>h("button",{class:"chip"+(LS("cd.wstyle","cream")===k?" on":""),onclick:()=>{LSset("cd.wstyle",k);try{N&&N.setWidgetStyle(k)}catch(e){}draw()}},l)))),
-      h("div",{class:"card"},h("h2",{},"Háztartás"),h("p",{class:"mu sm b"},members().map(m=>m.name+(m.fcm?" ✓":" (értesítés nincs bekapcsolva)")).join(" · ")),
-        h("button",{class:"btn alt block",onclick:()=>{const t="Csatlakozz a CatDog háztartásunkhoz! Telepítsd az appot, válaszd a „Csatlakozom” gombot, és írd be ezt a kódot:\n"+inviteCode();
-          if(N)try{N.share(t);return}catch(e){}navigator.clipboard&&navigator.clipboard.writeText(inviteCode());msg.textContent="Meghívó kód kimásolva."}},"🔗 Meghívó küldése"),
-        h("p",{class:"mu sm",style:"word-break:break-all;margin:8px 2px 0"},inviteCode())),
-      h("div",{class:"card"},h("h2",{},"Értesítések (egyszer kell beállítani)"),
-        h("p",{class:"mu sm b"},c.fb&&c.fb.projectId?"✓ Firebase: "+c.fb.projectId:"Firebase konzol → Projekt beállítások → Android app (com.catdog.catdog) → google-services.json tartalma ide."),c.fb&&c.fb.projectId?null:gs,
-        h("p",{class:"mu sm b"},c.sa?"✓ Szolgáltatásfiók megadva (új kulcshoz illeszd be alább)":"Google Cloud konzol → IAM → Szolgáltatásfiókok → új fiók „Firebase Cloud Messaging API Admin” szereppel → Kulcsok → JSON. A fájl tartalmát másold ide."),sa,
-        h("button",{class:"btn block",style:"margin-top:8px",onclick:()=>{const u={};
-          try{if(gs.value.trim()){const g=JSON.parse(gs.value);const cl=(g.client||[]).find(x=>x.client_info&&x.client_info.android_client_info&&x.client_info.android_client_info.package_name==="com.catdog.catdog")||(g.client||[])[0];
-            u["cfg/fb"]={projectId:g.project_info.project_id,senderId:g.project_info.project_number,appId:cl.client_info.mobilesdk_app_id,apiKey:cl.api_key[0].current_key}}
-            if(sa.value.trim()){const s=JSON.parse(sa.value);if(!s.private_key||!s.client_email)throw new Error("hiányzik a private_key");u["cfg/sa"]=JSON.stringify({client_email:s.client_email,private_key:s.private_key,project_id:s.project_id})}}
-          catch(e){msg.style.color="var(--coral)";msg.textContent="Hibás JSON: "+e.message;return}
-          if(!Object.keys(u).length)return;write(u);msg.style.color="var(--teal)";msg.textContent="Mentve. Az értesítések pár másodperc múlva élnek mindkét telefonon.";gs.value="";sa.value="";setTimeout(draw,200)}},"Mentés"),
-        h("button",{class:"btn ghost block",style:"margin-top:8px",onclick:()=>{if(!others().length)return toast("Még nincs kinek");notifyOthers({type:"msg",title:myName(),body:"Próba értesítés 🐾"});toast("Elküldve")}},"Próba értesítés")),
-      h("div",{class:"card"},h("h2",{},"Bankkivonat-olvasás"),h("p",{class:"mu sm b"},"Claude API-kulcs (Haiku olvassa a PDF-et). A háztartásban mindenkinél ugyanaz."),ck,
-        h("button",{class:"btn block",style:"margin-top:8px",onclick:()=>{write({"cfg/claudeKey":ck.value.trim()||null});msg.textContent="Mentve."}},"Mentés")),
-      h("div",{class:"card"},h("h2",{},"Firebase-szabályok"),h("p",{class:"mu sm b"},"Realtime Database → Rules: ezt illeszd be, hogy csak a háztartás titkos kódjával lehessen olvasni."),
-        h("button",{class:"btn alt block",onclick:()=>{navigator.clipboard&&navigator.clipboard.writeText(RULES);msg.textContent="Szabályok kimásolva."}},"📋 Szabályok másolása")),
+      notifCard(),
+      h("div",{class:"card"},h("h2",{},"Háztartás"),h("p",{class:"mu sm b"},members().map(m=>m.name+(m.fcm?" ✓":" (még nem nyitotta meg az appot)")).join(" · ")),
+        h("p",{class:"mu sm b"},c.claudeKey?"✓ Bankkivonat-olvasás beállítva":"Bankkivonat-olvasáshoz egyszer add meg a Claude-kulcsot lent (Haladó)."),
+        h("button",{class:"sm b mu",style:"display:block;margin:8px auto 0;text-decoration:underline",onclick:()=>{adv=!adv;draw()}},adv?"Haladó elrejtése":"Haladó beállítások")),
+      adv?h("div",{class:"card"},h("h2",{},"Haladó"),
+        h("p",{class:"mu sm b"},"Claude API-kulcs (Haiku olvassa a PDF-et). Közös, elég egyszer megadni."),ck,
+        h("button",{class:"btn block",style:"margin-top:8px",onclick:()=>{write({"cfg/claudeKey":ck.value.trim()||null});msg.textContent="Mentve."}},"Mentés"),
+        h("p",{class:"mu sm b",style:"margin-top:14px"},c.sa?"✓ Értesítés-küldő kulcs megvan. Csere esetén illeszd be az újat:":"Értesítés-küldő kulcs (szolgáltatásfiók JSON):"),sa,
+        h("button",{class:"btn alt block",style:"margin-top:8px",onclick:()=>{try{const x=JSON.parse(sa.value);if(!x.private_key||!x.client_email)throw new Error("hiányzik a private_key");write({"cfg/sa":JSON.stringify({client_email:x.client_email,private_key:x.private_key,project_id:x.project_id})});sa.value="";msg.textContent="Mentve."}catch(e){msg.textContent="Hibás JSON: "+e.message}}},"Kulcs mentése"),
+        h("button",{class:"btn alt block",style:"margin-top:8px",onclick:()=>{navigator.clipboard&&navigator.clipboard.writeText(RULES);msg.textContent="Szabályok kimásolva."}},"📋 Firebase-szabályok másolása"),
+        h("p",{class:"mu sm",style:"word-break:break-all;margin:8px 2px 0"},"Meghívó kód: "+inviteCode())):null,
       msg,
       h("button",{class:"btn ghost block",onclick:()=>{cfg={};LSset("cd.cfg",cfg);T={};LSset("cd.T",{});sources.forEach(s=>s.close());close();render()}},"Profilváltás"),
       h("p",{class:"mu sm",style:"text-align:center"},"CatDog "+(N&&N.version?N.version():"web")));};

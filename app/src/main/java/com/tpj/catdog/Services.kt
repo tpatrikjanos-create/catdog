@@ -31,6 +31,7 @@ class FcmService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val d = message.data
+        Prefs.put(this, "lastRecv" to SimpleDateFormat("MM.dd HH:mm:ss", Locale("hu")).format(Date()) + "  " + (d["type"] ?: "?"))
         val sp = d["sp"] ?: ""
         if (sp.isNotEmpty() && sp != Prefs.str(this, "sp")) return
         val type = d["type"] ?: "msg"
