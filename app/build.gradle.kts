@@ -11,7 +11,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.catdog.catdog"
+        applicationId = "com.tpj.catdog"
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber

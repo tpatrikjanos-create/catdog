@@ -207,7 +207,7 @@ object Fire {
     }
 
     /** A Firebase nyilvános azonosítói (nem titkos adatok) – így az értesítés akkor is indul, ha az adatbázis még nem töltött be. */
-    const val DEFAULT_FB = "{\"projectId\":\"__PROJECT__\",\"appId\":\"__APPID__\",\"apiKey\":\"__APIKEY__\",\"senderId\":\"__SENDER__\"}"
+    const val DEFAULT_FB = "{\"projectId\":\"catdog-f1522\",\"appId\":\"1:231089861760:android:f23a30dd43cae78a6c2265\",\"apiKey\":\"AIzaSyB7cxPYK5_yjwKPt3JIwgP_Z_p5jSP44Cg\",\"senderId\":\"231089861760\"}"
 
     fun fetchToken(ctx: Context) {
         try {
@@ -269,7 +269,16 @@ object Notif {
     fun channels(ctx: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        val msg = NotificationChannel("msg", "Üzenetek", NotificationManager.IMPORTANCE_HIGH)
+        // IMPORTANCE_HIGH + hang + rezgés = felülről legördülő értesítés (mint a Messengernél)
+        val msg = NotificationChannel("chat", "Üzenetek", NotificationManager.IMPORTANCE_HIGH).apply {
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 180, 90, 180)
+            setSound(
+                android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).build()
+            )
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+        }
         val buzz = NotificationChannel("buzz", "Megrezgetés", NotificationManager.IMPORTANCE_HIGH).apply {
             enableVibration(true)
             vibrationPattern = BUZZ
@@ -291,10 +300,26 @@ object Notif {
     }
 
     @SuppressLint("MissingPermission")
-    fun show(ctx: Context, type: String, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt(), picture: android.graphics.Bitmap? = null) {
+    /** A küldő kedvence kerek képként (mint a profilkép a Messengerben). */
+    fun avatar(ctx: Context, from: String): android.graphics.Bitmap? = try {
+        val res = when (Prefs.pet(ctx, from)) { "cat" -> R.drawable.pet_cat; "bunny" -> R.drawable.pet_bunny; else -> R.drawable.pet_dog }
+        val src = android.graphics.BitmapFactory.decodeResource(ctx.resources, res)
+        val size = 192
+        val out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(out)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = 0xFFFDEBD3.toInt()
+        cv.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+        val k = 0.82f * size / maxOf(src.width, src.height)
+        val w = src.width * k; val hgt = src.height * k
+        cv.drawBitmap(src, null, android.graphics.RectF((size - w) / 2, (size - hgt) / 2 + 6, (size + w) / 2, (size + hgt) / 2 + 6), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        out
+    } catch (e: Exception) { null }
+
+    fun show(ctx: Context, type: String, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt(), picture: android.graphics.Bitmap? = null, from: String = "") {
         val channel = when (type) {
             "buzz" -> "buzz"
-            "msg" -> "msg"
+            "msg" -> "chat"
             "rem" -> "rem"
             else -> "house"
         }
@@ -311,6 +336,12 @@ object Notif {
             .setAutoCancel(true)
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(if (type == "msg" || type == "buzz") NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_REMINDER)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+        if (from.isNotEmpty()) avatar(ctx, from)?.let { b.setLargeIcon(it) }
         if (type == "buzz") b.setVibrate(BUZZ)
         if (picture != null) b.setLargeIcon(picture).setStyle(NotificationCompat.BigPictureStyle().bigPicture(picture))
         try {

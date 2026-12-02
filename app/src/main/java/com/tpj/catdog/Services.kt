@@ -52,9 +52,9 @@ class FcmService : FirebaseMessagingService() {
             val img = d["img"] ?: ""
             val bmp = Drawing.fetch(this, img)
             Prefs.put(this, "lastFrom" to from, "lastText" to "Rajzolt neked! ✏️", "lastTime" to System.currentTimeMillis(), "lastType" to "draw", "wDraw" to if (bmp != null) "1" else null)
-            Notif.show(this, "msg", title, body, picture = bmp)
+            Notif.show(this, "msg", title, body, picture = bmp, from = from)
         } else {
-            Notif.show(this, type, title, body)
+            Notif.show(this, type, title, body, from = from)
         }
         if (type == "buzz") Notif.vibrate(this, Notif.BUZZ)
         CatWidget.refresh(this)

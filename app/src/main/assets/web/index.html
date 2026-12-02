@@ -178,7 +178,7 @@ function toast(t){document.querySelectorAll(".toast").forEach(x=>x.remove());con
 
 /* ================= állapot és szinkron (Firebase Realtime Database REST) ================= */
 /* A catdog Firebase-projekt nyilvános adatai (nem titkosak). */
-const FB={db:"__DB__",apiKey:"__APIKEY__",projectId:"__PROJECT__"};
+const FB={db:"https://catdog-f1522-default-rtdb.europe-west1.firebasedatabase.app",apiKey:"AIzaSyB7cxPYK5_yjwKPt3JIwgP_Z_p5jSP44Cg",projectId:"catdog-f1522"};
 const DOMAIN="catdog.local";          // a felhasználónévből ilyen e-mail lesz: patrik@catdog.local
 let cfg=LS("cd.cfg2",{});           // {db, sp, me}  (me = Firebase uid)
 let auth=LS("cd.auth",{});          // {uid, rt, id, exp, user}
