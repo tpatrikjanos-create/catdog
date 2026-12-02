@@ -243,6 +243,12 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun setBuzzPattern(name: String) { Prefs.put(ctx, "buzzPattern" to name) }
+
+        @JavascriptInterface
+        fun previewBuzz(name: String) { Notif.vibrate(ctx, Notif.pattern(name)) }
+
+        @JavascriptInterface
         fun vibrate(pattern: String) {
             val p = pattern.split(",").mapNotNull { it.trim().toLongOrNull() }.toLongArray()
             if (p.isNotEmpty()) Notif.vibrate(ctx, p)

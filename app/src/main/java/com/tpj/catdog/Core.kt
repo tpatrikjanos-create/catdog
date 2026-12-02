@@ -141,7 +141,7 @@ object Net {
     }
 
     /** Chatüzenet írása az adatbázisba (a widget gombjaihoz, amikor az app nincs nyitva). */
-    fun postChat(ctx: Context, type: String, text: String?): Boolean {
+    fun postChat(ctx: Context, type: String, text: String?, pattern: String? = null): Boolean {
         val b = Prefs.base(ctx) ?: return false
         val me = Prefs.str(ctx, "me")
         if (me.isEmpty()) return false
@@ -149,6 +149,7 @@ object Net {
         val id = java.lang.Long.toString(now, 36) + Integer.toString((Math.random() * 1679616).toInt(), 36)
         val o = JSONObject().put("type", type).put("from", me).put("t", now)
         if (text != null) o.put("text", text)
+        if (pattern != null) o.put("pattern", pattern)
         return http("PUT", Net.au(ctx, "$b/chat/$id.json"), o.toString()).first in 200..299
     }
 }
@@ -265,6 +266,14 @@ object Push {
 /** Értesítések és rezgés. */
 object Notif {
     val BUZZ = longArrayOf(0, 450, 160, 450, 160, 800)
+    /** Rezgetés-minták: rövid, hosszú, cikk-cakk. */
+    val PATTERNS = mapOf(
+        "short" to longArrayOf(0, 260, 120, 260),
+        "long" to longArrayOf(0, 1600),
+        "zig" to longArrayOf(0, 110, 70, 110, 70, 110, 70, 420, 160, 110, 70, 110, 70, 110, 70, 420)
+    )
+    fun pattern(name: String?): LongArray = PATTERNS[name ?: ""] ?: PATTERNS.getValue("short")
+    fun buzzChannel(name: String?): String = "buzz_" + (if (PATTERNS.containsKey(name ?: "")) name else "short")
 
     fun channels(ctx: Context) {
         if (Build.VERSION.SDK_INT < 26) return
@@ -279,17 +288,22 @@ object Notif {
             )
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         }
-        val buzz = NotificationChannel("buzz", "Megrezgetés", NotificationManager.IMPORTANCE_HIGH).apply {
-            enableVibration(true)
-            vibrationPattern = BUZZ
-            setSound(
-                android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
-            )
+        nm.deleteNotificationChannel("buzz")
+        val labels = mapOf("short" to "Rövid", "long" to "Hosszú", "zig" to "Cikk-cakk")
+        val buzzes = PATTERNS.map { (k, pat) ->
+            NotificationChannel("buzz_$k", "Megrezgetés – " + labels[k], NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(true)
+                vibrationPattern = pat
+                setSound(
+                    android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).build()
+                )
+                setBypassDnd(false)
+            }
         }
         val house = NotificationChannel("house", "Feladatok, lista, események", NotificationManager.IMPORTANCE_DEFAULT)
         val rem = NotificationChannel("rem", "Emlékeztetők", NotificationManager.IMPORTANCE_HIGH)
-        nm.createNotificationChannels(listOf(msg, buzz, house, rem))
+        nm.createNotificationChannels(listOf(msg, house, rem) + buzzes)
     }
 
     fun tabFor(type: String): String = when (type) {
@@ -316,9 +330,9 @@ object Notif {
         out
     } catch (e: Exception) { null }
 
-    fun show(ctx: Context, type: String, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt(), picture: android.graphics.Bitmap? = null, from: String = "") {
+    fun show(ctx: Context, type: String, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt(), picture: android.graphics.Bitmap? = null, from: String = "", pattern: String? = null) {
         val channel = when (type) {
-            "buzz" -> "buzz"
+            "buzz" -> buzzChannel(pattern)
             "msg" -> "chat"
             "rem" -> "rem"
             else -> "house"
@@ -342,7 +356,7 @@ object Notif {
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
         if (from.isNotEmpty()) avatar(ctx, from)?.let { b.setLargeIcon(it) }
-        if (type == "buzz") b.setVibrate(BUZZ)
+        if (type == "buzz") b.setVibrate(pattern(pattern))
         if (picture != null) b.setLargeIcon(picture).setStyle(NotificationCompat.BigPictureStyle().bigPicture(picture))
         try {
             NotificationManagerCompat.from(ctx).notify(id, b.build())
@@ -359,8 +373,12 @@ object Notif {
                 ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
             if (v == null) return
-            if (pattern.size == 1) v.vibrate(VibrationEffect.createOneShot(pattern[0], VibrationEffect.DEFAULT_AMPLITUDE))
-            else v.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            // teljes erővel: a rezgő szakaszok 255-ös erősséggel
+            val amps = IntArray(pattern.size) { i -> if (i % 2 == 1) 255 else 0 }
+            val effect = if (v.hasAmplitudeControl()) VibrationEffect.createWaveform(pattern, amps, -1) else VibrationEffect.createWaveform(pattern, -1)
+            val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            @Suppress("DEPRECATION")
+            v.vibrate(effect, attrs)
         } catch (e: Exception) {
         }
     }

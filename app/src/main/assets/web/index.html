@@ -446,7 +446,7 @@ function voteBadge(t){const v=Object.values(t.votes||{}),y=v.filter(x=>x===1).le
   if(y&&y===members().length)return h("span",{class:"vb ok"},"✓");if(n)return h("span",{class:"vb no"},"👎"+(n>1?n:""));if(y)return h("span",{class:"vb"},"👍"+(y>1?y:""));return null}
 function msgEl(m,seenMark){
   const mine=m.from===cfg.me,tm=hm(m.t||0);
-  if(m.type==="buzz")return h("div",{class:"sys"},ico("vib",14),(mine?"Rezgetést küldtél":memb(m.from).name+" megrezgetett")+" · "+tm);
+  if(m.type==="buzz")return h("div",{class:"sys"},ico("vib",14),(mine?"Rezgetést küldtél":memb(m.from).name+" megrezgetett")+(m.pattern&&m.pattern!=="short"?" ("+(m.pattern==="zig"?"cikk-cakk":"hosszú")+")":"")+" · "+tm);
   if(m.type==="sys")return h("div",{class:"sys"},m.text+" · "+tm);
   if(m.type==="topic"){const t=(T.topics||{})[m.topic];return h("button",{class:"sys",onclick:()=>t&&openTopic(m.topic)},"💬 "+(mine?"Új témát nyitottál: ":memb(m.from).name+" új témát nyitott: ")+(t?t.title:m.text)+" · "+tm)}
   if(m.type==="event"){const e=(T.events||{})[m.event];return h("button",{class:"sys",onclick:()=>e&&openEvent({id:m.event,...e})},"📅 "+(mine?"Eseményt írtál be: ":memb(m.from).name+" eseményt írt be: ")+(e?e.title+" · "+dayLabel(e.date)+(e.time?" "+e.time:""):m.text))}
@@ -479,11 +479,22 @@ function shrink(file,max,q){return new Promise((res,rej)=>{const fr=new FileRead
   const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
   c.getContext("2d").drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",q))};im.onerror=()=>rej(new Error("kép"));im.src=fr.result};fr.onerror=rej;fr.readAsDataURL(file)})}
 let lastBuzz=0;
+const BUZZES=[["short","Rövid","〰"],["long","Hosszú","━━"],["zig","Cikk-cakk","⚡"]];
+const BUZZPAT={short:"0,260,120,260",long:"0,1600",zig:"0,110,70,110,70,110,70,420,160,110,70,110,70,110,70,420"};
 function doBuzz(){
   if(!others().length){toast("Még nincs kit megrezgetni");return}
+  sheet((b,close)=>{
+    const cur=LS("cd.buzz","short");
+    b.append(h("h2",{style:"margin-bottom:4px"},"Rezgetés"),h("p",{class:"mu sm b",style:"margin-bottom:12px"},"Válaszd ki, hogyan rezegjen "+othersName()+" telefonja:"),
+      h("div",{style:"display:grid;gap:10px"},BUZZES.map(([k,l,ic])=>h("button",{class:"btn "+(k===cur?"red":"alt")+" block",style:"justify-content:space-between;padding:16px 18px;font-size:18px",onclick:()=>{close();sendBuzz(k)}},
+        h("span",{},ic+"  "+l),h("span",{class:"sm",style:"opacity:.8",onclick:e=>{e.stopPropagation();try{N?N.previewBuzz(k):navigator.vibrate(BUZZPAT[k].split(",").map(Number))}catch(x){}}},"próba")))));
+  });
+}
+function sendBuzz(k){
   if(Date.now()-lastBuzz<4000){toast("Egy pillanat, még rezeg!");return}lastBuzz=Date.now();
-  write({["chat/"+uid()]:{type:"buzz",from:cfg.me,t:Date.now()}});
-  notifyOthers({type:"buzz",title:myName()+" megrezgetett!",body:"Koppints a válaszhoz"});
+  LSset("cd.buzz",k);try{N&&N.setBuzzPattern(k)}catch(e){}
+  write({["chat/"+uid()]:{type:"buzz",pattern:k,from:cfg.me,t:Date.now()}});
+  notifyOthers({type:"buzz",pattern:k,title:myName()+" megrezgetett! "+(k==="zig"?"⚡":k==="long"?"〰〰":"📳"),body:"Koppints a válaszhoz"});
   buzz("0,60,80,60");const top=$(".top .pets");if(top){top.classList.remove("shake");void top.offsetWidth;top.classList.add("shake")}
   toast("Megrezgetted! 📳");
 }

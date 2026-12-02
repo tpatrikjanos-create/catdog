@@ -54,9 +54,9 @@ class FcmService : FirebaseMessagingService() {
             Prefs.put(this, "lastFrom" to from, "lastText" to "Rajzolt neked! ✏️", "lastTime" to System.currentTimeMillis(), "lastType" to "draw", "wDraw" to if (bmp != null) "1" else null)
             Notif.show(this, "msg", title, body, picture = bmp, from = from)
         } else {
-            Notif.show(this, type, title, body, from = from)
+            Notif.show(this, type, title, body, from = from, pattern = d["pattern"])
         }
-        if (type == "buzz") Notif.vibrate(this, Notif.BUZZ)
+        if (type == "buzz") Notif.vibrate(this, Notif.pattern(d["pattern"]))
         CatWidget.refresh(this)
     }
 }
@@ -124,12 +124,13 @@ class WidgetAction : BroadcastReceiver() {
         CatWidget.render(ctx)
         thread {
             try {
-                val ok = Net.postChat(ctx, "buzz", null)
+                val pat = Prefs.str(ctx, "buzzPattern").ifEmpty { "short" }
+                val ok = Net.postChat(ctx, "buzz", null, pat)
                 val me = Prefs.str(ctx, "me")
                 val myName = Prefs.name(ctx, me).ifEmpty { "Valaki" }
                 Push.send(
                     ctx, Prefs.otherTokens(ctx),
-                    JSONObject().put("type", "buzz").put("title", "$myName megrezgetett!").put("body", "Koppints a válaszhoz")
+                    JSONObject().put("type", "buzz").put("pattern", pat).put("title", "$myName megrezgetett!").put("body", "Koppints a válaszhoz")
                         .put("from", me).put("fromName", myName).put("sp", Prefs.str(ctx, "sp"))
                 )
                 Notif.vibrate(ctx, longArrayOf(0, 60, 80, 60))
