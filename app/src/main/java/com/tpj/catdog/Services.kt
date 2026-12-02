@@ -74,7 +74,7 @@ object Drawing {
         val b = Prefs.base(ctx) ?: return null
         if (imgId.isEmpty()) return null
         return try {
-            val (code, body) = Net.http("GET", Net.au(ctx, "$b/img/$imgId.json"))
+            val (code, body) = Net.http("GET", Net.au(ctx, "${b}_img/$imgId.json"))
             if (code != 200 || body == "null") return null
             val dataUrl = org.json.JSONTokener(body).nextValue() as? String ?: return null
             val bytes = Base64.decode(dataUrl.substringAfter(","), Base64.DEFAULT)

@@ -213,40 +213,50 @@ function setAt(p,v){const ks=p.split("/").filter(Boolean);if(!ks.length){T=v||{}
   for(let i=0;i<ks.length-1;i++){if(o[ks[i]]==null||typeof o[ks[i]]!=="object")o[ks[i]]={};o=o[ks[i]]}
   if(v==null)delete o[ks[ks.length-1]];else o[ks[ks.length-1]]=v}
 let saveT=null;const persist=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{const c={...T};LSset("cd.T2",c)},300)};
+// A képek külön ágon vannak (h/<háztartás>_img), hogy az élő adatfolyam ne töltse le mindet újra és újra.
+const imgBase=()=>cfg.db.replace(/\/+$/,"")+"/h/"+cfg.sp+"_img";
 function write(updates){ // {"a/b": value, ...}
-  for(const p in updates){setAt(p,updates[p]);pending[p]=updates[p]===undefined?null:updates[p]}
+  for(const p in updates){if(!p.startsWith("img/"))setAt(p,updates[p]);pending[p]=updates[p]===undefined?null:updates[p]}
   LSset("cd.pend2",pending);persist();changed();flush();
 }
 let flushing=false;
 async function flush(){
   if(flushing||!cfg.db||!Object.keys(pending).length)return;flushing=true;
   const batch=pending;pending={};LSset("cd.pend2",pending);
-  try{const r=await dbFetch("/.json",{method:"PATCH",body:JSON.stringify(batch)});if(!r.ok){dbErr="Mentési hiba ("+r.status+")";if(r.status===401)auth.exp=0;throw new Error(r.status)}dbErr=""}
+  try{
+    const main={},imgs={};for(const k in batch){if(k.startsWith("img/"))imgs[k.slice(4)]=batch[k];else main[k]=batch[k]}
+    const t=await idTok();
+    for(const [url,body] of [[imgBase()+"/.json",imgs],[base()+"/.json",main]]){
+      if(!Object.keys(body).length)continue;
+      const r=await fetch(withAuth(url,t),{method:"PATCH",body:JSON.stringify(body)});
+      if(!r.ok){dbErr="Mentési hiba ("+r.status+")";if(r.status===401)auth.exp=0;throw new Error(r.status)}
+    }
+    dbErr=""}
   catch(e){pending={...batch,...pending};LSset("cd.pend2",pending);changed();setTimeout(()=>{flushing=false;flush()},5000);return}
   flushing=false;if(Object.keys(pending).length)flush();
 }
 window.addEventListener("online",flush);
 const sources=[];let live=false;
 let dbErr="",connT=0;
+// EGYETLEN élő kapcsolat a teljes háztartásra. (Korábban útvonalanként külön kapcsolat volt; a böngésző
+// egy szerverhez csak 6-ot nyit egyszerre, így a többi – és az üzenetek mentése is – sorban állt és sosem ment el.)
 async function connect(){
   sources.forEach(s=>s.close());sources.length=0;if(!cfg.db||!cfg.sp||!auth.rt)return;
-  let t="";try{t=await idTok()}catch(e){dbErr="Nem sikerült belépni: "+e.message;return}
+  let t="";try{t=await idTok()}catch(e){dbErr="Nem sikerült belépni: "+e.message;changed();return}
   connT=Date.now();
-  for(const p of PATHS){
-    const q=p==="chat"?'?orderBy="$key"&limitToLast=300':"";
-    const es=new EventSource(withAuth(base()+"/"+p+".json"+q,t));
-    es.addEventListener("auth_revoked",()=>{auth.exp=0;setTimeout(connect,500)});
-    es.addEventListener("cancel",()=>{dbErr="Az adatbázis nem engedi az olvasást (szabályok).";live=false;changed()});
-    const on=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d)return;
-      const sub=(d.path==="/"?"":d.path);
-      if(e.type==="put")setAt(p+sub,d.data);
-      else for(const k in d.data||{})setAt(p+sub+"/"+k,d.data[k]);
-      for(const k in pending)if(k.startsWith(p))setAt(k,pending[k]); // a saját, még el nem küldött írások maradjanak
-      live=true;if(dbErr.startsWith("Az adatbázis"))dbErr="";persist();changed(p)};
-    es.addEventListener("put",on);es.addEventListener("patch",on);
-    es.onerror=()=>{live=false};
-    sources.push(es);
-  }
+  const es=new EventSource(withAuth(base()+"/.json",t));
+  es.addEventListener("auth_revoked",()=>{auth.exp=0;setTimeout(connect,500)});
+  es.addEventListener("cancel",()=>{dbErr="Az adatbázis nem engedi az olvasást (szabályok).";live=false;changed()});
+  const on=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d)return;
+    const sub=(d.path==="/"?"":d.path.replace(/^\//,""));
+    if(e.type==="put")setAt(sub,d.data);
+    else for(const k in d.data||{})setAt((sub?sub+"/":"")+k,d.data[k]);
+    for(const k in pending)if(!k.startsWith("img/")&&(!sub||k.startsWith(sub)))setAt(k,pending[k]); // a saját, még el nem küldött írások maradjanak
+    live=true;if(dbErr.startsWith("Az adatbázis")||dbErr.startsWith("Nem sikerült"))dbErr="";persist();changed(sub.split("/")[0]||undefined)};
+  es.addEventListener("put",on);es.addEventListener("patch",on);
+  es.onopen=()=>{live=true};
+  es.onerror=()=>{live=false};
+  sources.push(es);
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){flush();if(!live)connect();seen();tokenTries=0;setTimeout(registerToken,1500)}});
 
@@ -474,7 +484,7 @@ function msgEl(m,seenMark){
 async function loadImg(id){
   if(!id)return null;if(IMG.has(id))return IMG.get(id);
   const local=(T.img||{})[id];if(local){IMG.set(id,local);return local}
-  try{const r=await dbFetch("/img/"+id+".json");const u=await r.json();if(u)IMG.set(id,u);return u}catch(e){return null}
+  try{const t=await idTok();const r=await fetch(withAuth(imgBase()+"/"+id+".json",t));const u=await r.json();if(u)IMG.set(id,u);return u}catch(e){return null}
 }
 function openImg(src){if(src)sheet(b=>b.append(h("img",{src,style:"width:100%;border-radius:18px;background:#fff"})))}
 function shrink(file,max,q){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{
@@ -963,7 +973,7 @@ function reviewStatement(items){
 }
 
 /* ================= BEÁLLÍTÁSOK ================= */
-const RULES="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": false,\n    \"h\": {\n      \"main\": {\n        \".read\": \"auth != null && auth.token.email.matches(/^(patrik|dorina)@catdog\\\\.local$/)\",\n        \".write\": \"auth != null && auth.token.email.matches(/^(patrik|dorina)@catdog\\\\.local$/)\"\n      }\n    }\n  }\n}";
+const RULES="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": false,\n    \"h\": {\n      \"$space\": {\n        \".read\": \"auth != null && auth.token.email.matches(/^(patrik|dorina)@catdog\\\\.local$/)\",\n        \".write\": \"auth != null && auth.token.email.matches(/^(patrik|dorina)@catdog\\\\.local$/)\"\n      }\n    }\n  }\n}";
 /* Értesítések állapota: minden lépést megmutat, és tud magának is próbát küldeni. */
 function notifCard(){
   const box=h("div",{class:"card"});
