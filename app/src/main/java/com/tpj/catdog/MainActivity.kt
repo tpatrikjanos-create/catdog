@@ -152,7 +152,7 @@ class MainActivity : Activity() {
         fun version(): String = BuildConfig.VERSION_NAME
 
         @JavascriptInterface
-        fun token(): String = Prefs.str(ctx, "token")
+        fun token(): String = Prefs.str(ctx, "token2")
 
         @JavascriptInterface
         fun initFirebase(json: String) {
@@ -175,14 +175,24 @@ class MainActivity : Activity() {
         fun syncState(json: String) {
             try {
                 val o = JSONObject(json)
+                if (o.optString("me").isEmpty()) {
+                    // kijelentkezés
+                    Prefs.put(ctx, "db" to null, "sp" to null, "me" to null, "members" to null, "rt" to null, "idt" to null, "idtExp" to null)
+                    CatWidget.render(ctx)
+                    return
+                }
                 Prefs.put(
                     ctx,
                     "db" to o.optString("db"),
                     "sp" to o.optString("sp"),
                     "me" to o.optString("me"),
-                    "members" to (o.optJSONObject("members") ?: JSONObject()).toString()
+                    "members" to (o.optJSONObject("members") ?: JSONObject()).toString(),
+                    "rt" to o.optString("rt"),
+                    "idt" to o.optString("id"),
+                    "idtExp" to o.optLong("exp", 0L),
+                    "apiKey" to o.optString("apiKey")
                 )
-                val t = Prefs.str(ctx, "token")
+                val t = Prefs.str(ctx, "token2")
                 if (t.isNotEmpty()) Net.saveToken(ctx, t)
             } catch (e: Exception) {}
         }
@@ -194,7 +204,7 @@ class MainActivity : Activity() {
             return JSONObject()
                 .put("firebase", com.google.firebase.FirebaseApp.getApps(ctx).isNotEmpty())
                 .put("fireErr", Prefs.str(ctx, "fireErr"))
-                .put("token", Prefs.str(ctx, "token"))
+                .put("token2", Prefs.str(ctx, "token2"))
                 .put("tokenErr", Prefs.str(ctx, "tokenErr"))
                 .put("sa", true)
                 .put("notifOn", nm.areNotificationsEnabled())

@@ -177,42 +177,72 @@ const buzz=(p=12)=>{try{N?N.vibrate(String(p)):navigator.vibrate&&navigator.vibr
 function toast(t){document.querySelectorAll(".toast").forEach(x=>x.remove());const e=h("div",{class:"toast"},t);document.body.append(e);setTimeout(()=>e.remove(),2600)}
 
 /* ================= állapot és szinkron (Firebase Realtime Database REST) ================= */
-let cfg=LS("cd.cfg",{});            // {db, sp, me}
-let T=LS("cd.T",{});                 // a háztartás adatainak helyi másolata
-let pending=LS("cd.pend",{});        // még el nem küldött írások (offline)
+/* A catdog Firebase-projekt nyilvános adatai (nem titkosak). */
+const FB={db:"__DB__",apiKey:"__APIKEY__",projectId:"__PROJECT__"};
+const DOMAIN="catdog.local";          // a felhasználónévből ilyen e-mail lesz: patrik@catdog.local
+let cfg=LS("cd.cfg2",{});           // {db, sp, me}  (me = Firebase uid)
+let auth=LS("cd.auth",{});          // {uid, rt, id, exp, user}
+let T=LS("cd.T2",{});                 // a háztartás adatainak helyi másolata
+let pending=LS("cd.pend2",{});        // még el nem küldött írások (offline)
 const IMG=new Map();                 // betöltött képek
 const base=()=>cfg.db.replace(/\/+$/,"")+"/h/"+cfg.sp;
+/* --- bejelentkezés (Firebase Authentication, REST) --- */
+const authErr=m=>({EMAIL_EXISTS:"Ez a név már foglalt.",INVALID_LOGIN_CREDENTIALS:"Hibás név vagy jelszó.",INVALID_PASSWORD:"Hibás név vagy jelszó.",EMAIL_NOT_FOUND:"Nincs ilyen felhasználó.",USER_DISABLED:"Ez a fiók le van tiltva.",TOO_MANY_ATTEMPTS_TRY_LATER:"Túl sok próbálkozás, várj egy kicsit.",INVALID_EMAIL:"A név csak betűt és számot tartalmazhat.",OPERATION_NOT_ALLOWED:"A Firebase-ben nincs bekapcsolva az Email/Password belépés."}[String(m).split(" ")[0].split(":")[0]]||String(m).startsWith("WEAK_PASSWORD")&&"A jelszó legalább 6 karakter legyen."||m);
+async function authCall(kind,user,pass){
+  const r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:"+kind+"?key="+FB.apiKey,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:user+"@"+DOMAIN,password:pass,returnSecureToken:true})});
+  const j=await r.json();if(!r.ok)throw new Error(authErr((j.error||{}).message||r.status));
+  auth={uid:j.localId,rt:j.refreshToken,id:j.idToken,exp:Date.now()+(+j.expiresIn||3600)*1000,user};LSset("cd.auth",auth);return auth;
+}
+let refreshing=null;
+async function idTok(){
+  if(!auth.rt)return"";
+  if(auth.id&&auth.exp>Date.now()+120000)return auth.id;
+  if(!refreshing)refreshing=(async()=>{try{
+    const r=await fetch("https://securetoken.googleapis.com/v1/token?key="+FB.apiKey,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(auth.rt)});
+    const j=await r.json();if(!r.ok){const m=(j.error||{}).message||"";if(/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN/.test(m))logout();throw new Error(m)}
+    auth={...auth,id:j.id_token,rt:j.refresh_token,exp:Date.now()+(+j.expires_in||3600)*1000};LSset("cd.auth",auth);syncNative();
+  }finally{refreshing=null}})();
+  await refreshing;return auth.id;
+}
+const withAuth=(u,t)=>u+(u.includes("?")?"&":"?")+"auth="+encodeURIComponent(t);
+async function dbFetch(path,opt){const t=await idTok();return fetch(withAuth(base()+path,t),opt)}
+function logout(){auth={};LSset("cd.auth",{});cfg={};LSset("cd.cfg2",{});T={};LSset("cd.T2",{});pending={};LSset("cd.pend2",{});sources.forEach(s=>s.close());sources.length=0;try{N&&N.syncState(JSON.stringify({}))}catch(e){}if(sheetClose)sheetClose();render()}
 const PATHS=["members","chat","topics","tchat","tasks","events","list","menu","swipes","spend","settings","cfg"];
 function getAt(p){let o=T;for(const k of p.split("/").filter(Boolean)){if(o==null||typeof o!=="object")return undefined;o=o[k]}return o}
 function setAt(p,v){const ks=p.split("/").filter(Boolean);if(!ks.length){T=v||{};return}let o=T;
   for(let i=0;i<ks.length-1;i++){if(o[ks[i]]==null||typeof o[ks[i]]!=="object")o[ks[i]]={};o=o[ks[i]]}
   if(v==null)delete o[ks[ks.length-1]];else o[ks[ks.length-1]]=v}
-let saveT=null;const persist=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{const c={...T};LSset("cd.T",c)},300)};
+let saveT=null;const persist=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{const c={...T};LSset("cd.T2",c)},300)};
 function write(updates){ // {"a/b": value, ...}
   for(const p in updates){setAt(p,updates[p]);pending[p]=updates[p]===undefined?null:updates[p]}
-  LSset("cd.pend",pending);persist();changed();flush();
+  LSset("cd.pend2",pending);persist();changed();flush();
 }
 let flushing=false;
 async function flush(){
   if(flushing||!cfg.db||!Object.keys(pending).length)return;flushing=true;
-  const batch=pending;pending={};LSset("cd.pend",pending);
-  try{const r=await fetch(base()+"/.json",{method:"PATCH",body:JSON.stringify(batch)});if(!r.ok)throw new Error(r.status)}
-  catch(e){pending={...batch,...pending};LSset("cd.pend",pending);setTimeout(()=>{flushing=false;flush()},5000);return}
+  const batch=pending;pending={};LSset("cd.pend2",pending);
+  try{const r=await dbFetch("/.json",{method:"PATCH",body:JSON.stringify(batch)});if(!r.ok){dbErr="Mentési hiba ("+r.status+")";if(r.status===401)auth.exp=0;throw new Error(r.status)}dbErr=""}
+  catch(e){pending={...batch,...pending};LSset("cd.pend2",pending);changed();setTimeout(()=>{flushing=false;flush()},5000);return}
   flushing=false;if(Object.keys(pending).length)flush();
 }
 window.addEventListener("online",flush);
 const sources=[];let live=false;
-function connect(){
-  sources.forEach(s=>s.close());sources.length=0;if(!cfg.db||!cfg.sp)return;
+let dbErr="",connT=0;
+async function connect(){
+  sources.forEach(s=>s.close());sources.length=0;if(!cfg.db||!cfg.sp||!auth.rt)return;
+  let t="";try{t=await idTok()}catch(e){dbErr="Nem sikerült belépni: "+e.message;return}
+  connT=Date.now();
   for(const p of PATHS){
     const q=p==="chat"?'?orderBy="$key"&limitToLast=300':"";
-    const es=new EventSource(base()+"/"+p+".json"+q);
+    const es=new EventSource(withAuth(base()+"/"+p+".json"+q,t));
+    es.addEventListener("auth_revoked",()=>{auth.exp=0;setTimeout(connect,500)});
+    es.addEventListener("cancel",()=>{dbErr="Az adatbázis nem engedi az olvasást (szabályok).";live=false;changed()});
     const on=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d)return;
       const sub=(d.path==="/"?"":d.path);
       if(e.type==="put")setAt(p+sub,d.data);
       else for(const k in d.data||{})setAt(p+sub+"/"+k,d.data[k]);
       for(const k in pending)if(k.startsWith(p))setAt(k,pending[k]); // a saját, még el nem küldött írások maradjanak
-      live=true;persist();changed(p)};
+      live=true;if(dbErr.startsWith("Az adatbázis"))dbErr="";persist();changed(p)};
     es.addEventListener("put",on);es.addEventListener("patch",on);
     es.onerror=()=>{live=false};
     sources.push(es);
@@ -236,16 +266,12 @@ function notifyOthers(data){ // push értesítés a többieknek a natív rétege
 }
 function syncNative(){
   if(!N)return;
-  try{N.syncState(JSON.stringify({db:cfg.db,sp:cfg.sp,me:cfg.me,members:T.members||{}}))}catch(e){}
-  const c=T.cfg||{};
-  if(c.fb&&c.fb.projectId)try{N.initFirebase(JSON.stringify(c.fb))}catch(e){}
-  // a küldőkulcs már a szerveren van: a régi példányt eltávolítjuk az adatbázisból és a telefonról
-  if(c.sa){write({"cfg/sa":null});try{N.forgetSa()}catch(e){}}
+  if(!cfg.me)return;
+  try{N.syncState(JSON.stringify({db:cfg.db,sp:cfg.sp,me:cfg.me,members:T.members||{},rt:auth.rt||"",id:auth.id||"",exp:auth.exp||0,apiKey:FB.apiKey}))}catch(e){}
 }
 let tokenTries=0;
 function registerToken(){
   if(!N||!cfg.me)return;
-  if(!(T.cfg||{}).fb)try{N.retryFirebase()}catch(e){}
   let t="";try{t=N.token()}catch(e){}
   if(t&&memb(cfg.me).fcm!==t){write({["members/"+cfg.me+"/fcm"]:t})}
   else if(!t&&tokenTries++<20)setTimeout(registerToken,3000);
@@ -258,13 +284,14 @@ const TABS=[["chat","Chat"],["cal","Naptár"],["cart","Lista"],["menu","Menü"],
 function unread(){const s=memb(cfg.me).seen||0;return list(T.chat).filter(m=>m.from!==cfg.me&&(m.t||0)>s).length}
 function render(){
   const root=$("#root");root.replaceChildren();
-  if(!cfg.db||!cfg.sp||!cfg.me){root.append(onboarding());return}
+  if(!auth.rt||!cfg.me){root.append(loginScreen());return}
   const VIEWS={chat:vChat,cal:vCal,cart:vList,menu:vMenu,coin:vSpend};
   view=(VIEWS[tab]||vChat)();
   const nav=h("nav",{class:"nav","aria-label":"Fő menü"},TABS.map(([k,l])=>{
     const n=k==="chat"&&tab!=="chat"?unread():k==="cart"?list(T.list).length:0;
     return h("button",{class:tab===k?"on":"",onclick:()=>go(k),"aria-current":tab===k?"page":null},ico(k),l,n?h("span",{class:"badge"},n>9?"9+":n):null)}));
   root.append(h("div",{class:"app"},view.el,nav));
+  root.append(h("div",{id:"dberr",style:"position:fixed;left:12px;right:12px;top:8px;z-index:50;background:var(--coral);color:#fff;border-radius:14px;padding:10px 14px;font-weight:800;font-size:14px;display:"+(dbErr?"block":"none")},dbErr));
   view.update&&view.update();
 }
 function go(t){if(t===tab){view&&view.top&&view.top();return}tab=t;LSset("cd.tab",t);render();buzz(8)}
@@ -272,6 +299,7 @@ window.cdGo=t=>{if(TABS.some(x=>x[0]===t)){tab=t;LSset("cd.tab",t);render()}};
 let chT=null;function changed(p){
   clearTimeout(chT);chT=setTimeout(()=>{
     if(!cfg.me)return;
+    const de=$("#dberr");if(de){de.textContent=dbErr;de.style.display=dbErr?"block":"none"}
     if(view&&view.update)view.update();
     if(page)page.update();
     const nav=$(".nav");if(nav){TABS.forEach(([k],i)=>{const b=nav.children[i];const n=k==="chat"&&tab!=="chat"?unread():k==="cart"?list(T.list).length:0;const old=b.querySelector(".badge");if(old)old.remove();if(n)b.append(h("span",{class:"badge"},n>9?"9+":n))})}
@@ -299,38 +327,49 @@ function sheet(build){
 window.cdBack=()=>{if(sheetClose){sheetClose();return true}if(page){closePage();return true}if($(".match")){$(".match").remove();return true}if(sheetClose){sheetClose();return true}if(tab!=="chat"){go("chat");return true}return false};
 const field=(label,input)=>h("label",{class:"field"},h("span",{},label),input);
 
-/* ================= Profilválasztás ================= */
-// A saját háztartásotok beépítve: nem kell címet vagy kódot beírni.
-const HOME={db:"https://haztartas-tpj-default-rtdb.europe-west1.firebasedatabase.app",sp:"9c8d0bb79e16d610715eb4e39836bb5d"};
-function onboarding(){
+/* ================= Belépés / regisztráció ================= */
+function loginScreen(){
   const wrap=h("div",{class:"onb"});
-  let adding=false,pet="dog",ms=null,err="",joinOther=false;
-  const load=async()=>{try{const r=await fetch(HOME.db+"/h/"+HOME.sp+"/members.json");const j=await r.json();ms=j||{};err=""}catch(e){err="Nincs internet, vagy nem érem el az adatbázist.";ms=ms||{}}draw()};
-  const pick=(id,db,sp)=>{cfg={db:db||HOME.db,sp:sp||HOME.sp,me:id};LSset("cd.cfg",cfg);T={};pending={};connect();render();syncNative();setTimeout(registerToken,1500);buzz(20);toast("Szia, "+((ms||{})[id]||{}).name+"!")};
+  let mode="in",pet="dog",busy=false,err="";
+  const user=h("input",{placeholder:"pl. patrik",autocapitalize:"none",autocomplete:"username",spellcheck:"false"});
+  const pass=h("input",{type:"password",placeholder:"legalább 6 karakter",autocomplete:"current-password"});
+  const nm=h("input",{placeholder:"pl. Patrik"});
+  const go2=async()=>{
+    const u=user.value.trim().toLowerCase(),pw=pass.value;
+    if(!/^[a-z0-9._-]{2,30}$/.test(u)){err="A felhasználónév kisbetű és szám legyen (ékezet és szóköz nélkül).";return draw()}
+    if(pw.length<6){err="A jelszó legalább 6 karakter legyen.";return draw()}
+    busy=true;err="";draw();
+    try{
+      try{await authCall(mode==="up"?"signUp":"signInWithPassword",u,pw)}
+      catch(e){if(mode==="up"&&/foglalt/.test(e.message))await authCall("signInWithPassword",u,pw);else throw e}
+      cfg={db:FB.db,sp:"main",me:auth.uid};LSset("cd.cfg2",cfg);T={};pending={};
+      // saját profil: ha még nincs az adatbázisban, most jön létre
+      const g=await dbFetch("/members/"+auth.uid+".json");
+      if(!g.ok)throw new Error(g.status===401?"Ez a felhasználó nincs engedélyezve az adatbázisban (szabályok).":"Adatbázis hiba ("+g.status+")");
+      if(!(await g.json())){const name=nm.value.trim()||u.charAt(0).toUpperCase()+u.slice(1);
+        const r=await dbFetch("/members/"+auth.uid+".json",{method:"PUT",body:JSON.stringify({name,pet,user:u,joined:Date.now()})});
+        if(!r.ok)throw new Error("Adatbázis hiba ("+r.status+")")}
+      connect();render();syncNative();setTimeout(registerToken,1500);buzz(20);
+    }catch(e){busy=false;cfg={};LSset("cd.cfg2",{});err=/fetch|network/i.test(e.message)?"Nincs internet, vagy nem érem el a szervert.":e.message;if(err.includes("szabály")){auth={};LSset("cd.auth",{})}draw()}
+  };
   const draw=()=>{
-    const list0=Object.entries(ms||{}).sort((a,b)=>(a[1].joined||0)-(b[1].joined||0));
-    const name=h("input",{placeholder:"Pl. Bence"});
-    const code=h("input",{placeholder:"CD1.…"});
     wrap.replaceChildren(
       h("h1",{style:"text-align:center;font-size:34px;margin-top:10px"},"CatDog"),
-      h("p",{class:"mu b",style:"text-align:center;margin:4px 0 22px"},"Ki vagy?"),
-      ms==null?h("div",{class:"empty"},"Betöltés…"):null,
-      err?h("p",{class:"b",style:"color:var(--coral);text-align:center"},err," ",h("button",{class:"btn alt s",onclick:load},"Újra")):null,
-      h("div",{class:"petpick",style:"grid-template-columns:repeat(2,1fr);gap:12px"},list0.map(([id,m])=>h("button",{style:"padding:14px",onclick:()=>pick(id)},
-        h("img",{src:(PETS[m.pet]||PETS.dog)[1],alt:"",style:"height:120px"}),h("div",{class:"f",style:"font-size:20px;margin-top:4px"},m.name)))),
-      adding?h("div",{class:"card",style:"margin-top:14px"},field("Név",name),
-        h("div",{class:"field"},h("span",{},"Kedvenc"),h("div",{class:"petpick"},Object.entries(PETS).map(([k,[n,src]])=>h("button",{class:pet===k?"on":"",onclick:()=>{pet=k;draw()}},h("img",{src,alt:""}),n)))),
-        h("button",{class:"btn block",onclick:async e=>{const n=name.value.trim();if(!n)return name.focus();e.currentTarget.disabled=true;const id=uid();
-          try{await fetch(HOME.db+"/h/"+HOME.sp+"/members/"+id+".json",{method:"PUT",body:JSON.stringify({name:n,pet,joined:Date.now()})});ms[id]={name:n,pet};pick(id)}catch(x){toast("Nem sikerült: "+x.message);e.currentTarget.disabled=false}}},"Profil létrehozása"))
-        :h("button",{class:"btn ghost block",style:"margin-top:14px",onclick:()=>{adding=true;draw()}},"+ Új profil (családtag)"),
-      joinOther?h("div",{class:"card",style:"margin-top:10px"},field("Meghívó kód másik háztartáshoz",code),
-        h("button",{class:"btn block",onclick:async()=>{try{const j=JSON.parse(atob(code.value.trim().replace(/^CD1\./,"").replace(/-/g,"+").replace(/_/g,"/")));
-          const r=await fetch(j.db+"/h/"+j.sp+"/members.json");const mm=(await r.json())||{};HOME.db=j.db;HOME.sp=j.sp;ms=mm;joinOther=false;draw()}catch(x){toast("Ez nem érvényes kód")}}},"Megnyitás"))
-        :h("button",{class:"sm b mu",style:"display:block;margin:16px auto 0;text-decoration:underline",onclick:()=>{joinOther=true;draw()}},"Másik háztartás kóddal"));
+      h("div",{style:"display:flex;justify-content:center;gap:4px;margin:6px 0 16px"},petImgSrc("dog"),petImgSrc("cat")),
+      h("div",{class:"seg",style:"margin-bottom:14px"},
+        h("button",{class:mode==="in"?"on":"",onclick:()=>{mode="in";err="";draw()}},"Belépés"),
+        h("button",{class:mode==="up"?"on":"",onclick:()=>{mode="up";err="";draw()}},"Regisztráció")),
+      h("div",{class:"card"},
+        field("Felhasználónév",user),field("Jelszó",pass),
+        mode==="up"?field("Hogy szólítsunk?",nm):null,
+        mode==="up"?h("div",{class:"field"},h("span",{},"A kedvenced"),h("div",{class:"petpick"},Object.entries(PETS).map(([k,[n,src]])=>h("button",{class:pet===k?"on":"",onclick:()=>{pet=k;draw()}},h("img",{src,alt:""}),n)))):null,
+        err?h("p",{class:"b sm",style:"color:var(--coral);margin:4px 2px 8px"},err):null,
+        h("button",{class:"btn block",disabled:busy,onclick:go2},busy?"Egy pillanat…":mode==="up"?"Fiók létrehozása":"Belépés")));
+    pass.onkeydown=e=>{if(e.key==="Enter")go2()};
   };
-  draw();load();return wrap;
+  draw();return wrap;
 }
-const inviteCode=()=>"CD1."+btoa(JSON.stringify({db:cfg.db,sp:cfg.sp})).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const petImgSrc=k=>h("img",{src:(PETS[k]||PETS.dog)[1],alt:"",style:"height:84px"});
 
 /* ================= CHAT ================= */
 const GIPHY="VAJjbVqLGWxJoPM762xUA9tIlELDCQLl";
@@ -433,7 +472,7 @@ function msgEl(m,seenMark){
 async function loadImg(id){
   if(!id)return null;if(IMG.has(id))return IMG.get(id);
   const local=(T.img||{})[id];if(local){IMG.set(id,local);return local}
-  try{const r=await fetch(base()+"/img/"+id+".json");const u=await r.json();if(u)IMG.set(id,u);return u}catch(e){return null}
+  try{const r=await dbFetch("/img/"+id+".json");const u=await r.json();if(u)IMG.set(id,u);return u}catch(e){return null}
 }
 function openImg(src){if(src)sheet(b=>b.append(h("img",{src,style:"width:100%;border-radius:18px;background:#fff"})))}
 function shrink(file,max,q){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{
@@ -911,7 +950,7 @@ function reviewStatement(items){
 }
 
 /* ================= BEÁLLÍTÁSOK ================= */
-const RULES='{\n  "rules": {\n    ".read": false,\n    ".write": false,\n    "h": { "$space": { ".read": true, ".write": true } }\n  }\n}';
+const RULES="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": false,\n    \"h\": {\n      \"main\": {\n        \".read\": \"auth != null && auth.token.email.matches(/^(patrik|dorina)@catdog\\\\.local$/)\",\n        \".write\": \"auth != null && auth.token.email.matches(/^(patrik|dorina)@catdog\\\\.local$/)\"\n      }\n    }\n  }\n}";
 /* Értesítések állapota: minden lépést megmutat, és tud magának is próbát küldeni. */
 function notifCard(){
   const box=h("div",{class:"card"});
@@ -954,18 +993,19 @@ function openSettings(){
         h("p",{class:"mu sm b"},"Claude API-kulcs (Haiku olvassa a PDF-et). Közös, elég egyszer megadni."),ck,
         h("button",{class:"btn block",style:"margin-top:8px",onclick:()=>{write({"cfg/claudeKey":ck.value.trim()||null});msg.textContent="Mentve."}},"Mentés"),
         h("button",{class:"btn alt block",style:"margin-top:8px",onclick:()=>{navigator.clipboard&&navigator.clipboard.writeText(RULES);msg.textContent="Szabályok kimásolva."}},"📋 Firebase-szabályok másolása"),
-        h("p",{class:"mu sm",style:"word-break:break-all;margin:8px 2px 0"},"Meghívó kód: "+inviteCode())):null,
+        null):null,
       msg,
-      h("button",{class:"btn ghost block",onclick:()=>{cfg={};LSset("cd.cfg",cfg);T={};LSset("cd.T",{});sources.forEach(s=>s.close());close();render()}},"Profilváltás"),
-      h("p",{class:"mu sm",style:"text-align:center"},"CatDog "+(N&&N.version?N.version():"web")));};
+      h("p",{class:"mu sm",style:"text-align:center;margin:4px 0"},"Belépve: "+(auth.user||"?")),
+      h("button",{class:"btn ghost block",onclick:logout},"Kijelentkezés"),
+      h("p",{class:"mu sm",style:"text-align:center"},"CatDog "+(N&&N.version?N.version():"web")+(dbErr?" · "+dbErr:"")));};
     draw();
   });
 }
 
 /* ================= indulás ================= */
 render();
-if(cfg.db&&cfg.sp){connect();flush();changed()}
-setInterval(()=>{if(cfg.db&&!live)connect()},30000);
+if(cfg.db&&cfg.sp&&auth.rt){connect();flush();changed()}
+setInterval(()=>{if(cfg.db&&auth.rt&&(!live||Date.now()-connT>50*60000))connect()},30000); // 50 percenként friss belépőjeggyel
 </script>
 </body>
 </html>

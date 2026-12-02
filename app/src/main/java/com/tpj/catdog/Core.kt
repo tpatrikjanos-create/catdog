@@ -126,11 +126,18 @@ object Net {
         }
     }
 
+    /** Belépőjegy hozzáfűzése az adatbázis-címhez. Háttérszálon hívandó. */
+    fun au(ctx: Context, url: String): String {
+        val t = Auth.token(ctx)
+        if (t.isEmpty()) return url
+        return url + (if (url.contains("?")) "&" else "?") + "auth=" + java.net.URLEncoder.encode(t, "UTF-8")
+    }
+
     fun saveToken(ctx: Context, token: String) {
         val b = Prefs.base(ctx) ?: return
         val me = Prefs.str(ctx, "me")
         if (me.isEmpty() || token.isEmpty()) return
-        thread { http("PUT", "$b/members/$me/fcm.json", JSONObject.quote(token)) }
+        thread { http("PUT", Net.au(ctx, "$b/members/$me/fcm.json"), JSONObject.quote(token)) }
     }
 
     /** Chatüzenet írása az adatbázisba (a widget gombjaihoz, amikor az app nincs nyitva). */
@@ -142,7 +149,34 @@ object Net {
         val id = java.lang.Long.toString(now, 36) + Integer.toString((Math.random() * 1679616).toInt(), 36)
         val o = JSONObject().put("type", type).put("from", me).put("t", now)
         if (text != null) o.put("text", text)
-        return http("PUT", "$b/chat/$id.json", o.toString()).first in 200..299
+        return http("PUT", Net.au(ctx, "$b/chat/$id.json"), o.toString()).first in 200..299
+    }
+}
+
+/** Firebase-belépés: a webes rész adja át a frissítő jegyet, a natív rész szükség esetén magától megújítja. */
+object Auth {
+    @Synchronized
+    fun token(ctx: Context): String {
+        val p = Prefs.get(ctx)
+        val id = p.getString("idt", "") ?: ""
+        val exp = p.getLong("idtExp", 0L)
+        if (id.isNotEmpty() && exp > System.currentTimeMillis() + 120000) return id
+        val rt = p.getString("rt", "") ?: ""
+        val key = p.getString("apiKey", "") ?: ""
+        if (rt.isEmpty() || key.isEmpty()) return ""
+        val (code, body) = Net.http(
+            "POST", "https://securetoken.googleapis.com/v1/token?key=$key",
+            "grant_type=refresh_token&refresh_token=" + java.net.URLEncoder.encode(rt, "UTF-8"),
+            mapOf("Content-Type" to "application/x-www-form-urlencoded")
+        )
+        if (code != 200) return ""
+        return try {
+            val o = JSONObject(body)
+            val t = o.getString("id_token")
+            Prefs.put(ctx, "idt" to t, "rt" to o.optString("refresh_token", rt),
+                "idtExp" to System.currentTimeMillis() + o.optString("expires_in", "3600").toLong() * 1000)
+            t
+        } catch (e: Exception) { "" }
     }
 }
 
@@ -154,7 +188,7 @@ object Fire {
                 fetchToken(ctx)
                 return true
             }
-            val js = Prefs.str(ctx, "fb").ifEmpty { DEFAULT_FB }
+            val js = DEFAULT_FB
             val o = JSONObject(js)
             val opts = FirebaseOptions.Builder()
                 .setProjectId(o.getString("projectId"))
@@ -173,13 +207,13 @@ object Fire {
     }
 
     /** A Firebase nyilvános azonosítói (nem titkos adatok) – így az értesítés akkor is indul, ha az adatbázis még nem töltött be. */
-    const val DEFAULT_FB = "{\"projectId\":\"haztartas-tpj\",\"appId\":\"1:391295851251:android:33078b272fd45b1126f586\",\"apiKey\":\"AIzaSyAwREU5AzaDuJYXhdept1SFyxhMv2EQKEw\",\"senderId\":\"391295851251\"}"
+    const val DEFAULT_FB = "{\"projectId\":\"__PROJECT__\",\"appId\":\"__APPID__\",\"apiKey\":\"__APIKEY__\",\"senderId\":\"__SENDER__\"}"
 
     fun fetchToken(ctx: Context) {
         try {
             FirebaseMessaging.getInstance().token.addOnSuccessListener { t ->
-                if (t != null && t != Prefs.str(ctx, "token")) {
-                    Prefs.put(ctx, "token" to t)
+                if (t != null && t != Prefs.str(ctx, "token2")) {
+                    Prefs.put(ctx, "token2" to t)
                 }
                 if (t != null) Net.saveToken(ctx, t)
                 Prefs.put(ctx, "tokenErr" to null)
@@ -195,6 +229,7 @@ object Fire {
 /** Push küldése a többieknek a fontosnap.hu-n futó kis küldőn keresztül (a kulcs csak a szerveren van). */
 object Push {
     const val RELAY = "https://fontosnap.hu/catdog/push.php"
+    private const val RELAY_KEY = "f923023a8d34ff1e18155fe50875e4b0"
 
     private fun log(ctx: Context, s: String) {
         val t = SimpleDateFormat("MM.dd HH:mm:ss", Locale("hu")).format(Date())
@@ -217,7 +252,7 @@ object Push {
                     }
                     d.put(key, data.opt(k)?.toString() ?: "")
                 }
-                val body = JSONObject().put("sp", Prefs.str(ctx, "sp")).put("tokens", tokens).put("data", d)
+                val body = JSONObject().put("key", RELAY_KEY).put("tokens", tokens).put("data", d)
                 val (code, resp) = Net.http("POST", RELAY, body.toString())
                 log(ctx, if (code == 200) "OK ✓ " + resp.take(200) else "HIBA $code: " + resp.take(300))
             } catch (e: Exception) {

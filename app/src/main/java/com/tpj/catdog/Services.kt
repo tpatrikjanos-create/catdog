@@ -25,7 +25,7 @@ import kotlin.concurrent.thread
 /** Beérkező push: értesítés, rezgés, widget frissítése. */
 class FcmService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
-        Prefs.put(this, "token" to token)
+        Prefs.put(this, "token2" to token)
         Net.saveToken(this, token)
     }
 
@@ -69,7 +69,7 @@ object Drawing {
         val b = Prefs.base(ctx) ?: return null
         if (imgId.isEmpty()) return null
         return try {
-            val (code, body) = Net.http("GET", "$b/img/$imgId.json")
+            val (code, body) = Net.http("GET", Net.au(ctx, "$b/img/$imgId.json"))
             if (code != 200 || body == "null") return null
             val dataUrl = org.json.JSONTokener(body).nextValue() as? String ?: return null
             val bytes = Base64.decode(dataUrl.substringAfter(","), Base64.DEFAULT)
@@ -177,10 +177,10 @@ class CatWidget : AppWidgetProvider() {
             thread {
                 try {
                     val me = Prefs.str(ctx, "me")
-                    val (mc, mb) = Net.http("GET", "$b/members.json")
+                    val (mc, mb) = Net.http("GET", Net.au(ctx, "$b/members.json"))
                     if (mc == 200 && mb != "null") Prefs.put(ctx, "members" to mb)
                     // utolsó üzenet a többiektől
-                    val (cc, cb) = Net.http("GET", "$b/chat.json?orderBy=%22%24key%22&limitToLast=40")
+                    val (cc, cb) = Net.http("GET", Net.au(ctx, "$b/chat.json?orderBy=%22%24key%22&limitToLast=40"))
                     if (cc == 200 && cb != "null") {
                         val o = JSONObject(cb)
                         var best: JSONObject? = null
@@ -212,12 +212,12 @@ class CatWidget : AppWidgetProvider() {
                         }
                     }
                     // bevásárlólista
-                    val (lc, lb) = Net.http("GET", "$b/list.json?shallow=true")
+                    val (lc, lb) = Net.http("GET", Net.au(ctx, "$b/list.json?shallow=true"))
                     if (lc == 200) Prefs.put(ctx, "wList" to if (lb == "null") 0 else JSONObject(lb).length())
                     // mai teendők és események
                     val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().time)
                     val items = ArrayList<Pair<String, String>>()
-                    val (tc, tb) = Net.http("GET", "$b/tasks.json")
+                    val (tc, tb) = Net.http("GET", Net.au(ctx, "$b/tasks.json"))
                     if (tc == 200 && tb != "null") {
                         val o = JSONObject(tb)
                         val keys = o.keys()
@@ -232,7 +232,7 @@ class CatWidget : AppWidgetProvider() {
                             items.add(Pair(t.optString("time").ifEmpty { "99" }, t.optString("title")))
                         }
                     }
-                    val (ec, eb) = Net.http("GET", "$b/events.json")
+                    val (ec, eb) = Net.http("GET", Net.au(ctx, "$b/events.json"))
                     if (ec == 200 && eb != "null") {
                         val o = JSONObject(eb)
                         val keys = o.keys()
