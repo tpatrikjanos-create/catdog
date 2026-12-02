@@ -1,0 +1,58 @@
+name: APK build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: APK fordítása
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+
+      - name: Hibanapló mentése a buildlog ágra, ha a fordítás elbukik
+        if: failure()
+        run: |
+          git config user.name "catdog-ci"
+          git config user.email "ci@users.noreply.github.com"
+          tail -c 60000 build.log > /tmp/build.log
+          git checkout --orphan buildlog
+          git rm -rf --cached . > /dev/null
+          cp /tmp/build.log build.log
+          git add build.log
+          git commit -m "build log ${{ github.run_number }}"
+          git push -f origin buildlog
+
+      - name: APK átnevezése
+        run: cp app/build/outputs/apk/debug/app-debug.apk CatDog.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CatDog-apk
+          path: CatDog.apk
+
+      - name: Kiadás a telefonos letöltéshez
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: CatDog 1.0.${{ github.run_number }}
+          files: CatDog.apk
+          make_latest: true

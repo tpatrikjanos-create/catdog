@@ -1,0 +1,197 @@
+package com.tpj.catdog
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Az app: a CatDog webes felülete egy WebView-ban, natív hídval (értesítés, rezgés, widget, emlékeztető). */
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private var fileCb: ValueCallback<Array<Uri>>? = null
+    private var pendingTab: String? = null
+    private var loaded = false
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+        web = WebView(this)
+        web.setBackgroundColor(0xFFFFF8EF.toInt())
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.addJavascriptInterface(Bridge(), "CatDog")
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                loader.shouldInterceptRequest(request.url)
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                if (u.host == "appassets.androidplatform.net") return false
+                try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (e: Exception) {}
+                return true
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                loaded = true
+                applyTab()
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCb?.onReceiveValue(null)
+                fileCb = cb
+                return try {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(params.createIntent(), REQ_FILE)
+                    true
+                } catch (e: Exception) {
+                    fileCb = null
+                    false
+                }
+            }
+        }
+        setContentView(web)
+        pendingTab = intent?.getStringExtra("tab")
+        web.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
+        askNotificationPermission()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingTab = intent.getStringExtra("tab")
+        applyTab()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Prefs.put(this, "unread" to 0)
+        CatWidget.refresh(this)
+    }
+
+    private fun applyTab() {
+        val t = pendingTab ?: return
+        if (!loaded) return
+        pendingTab = null
+        web.evaluateJavascript("window.cdGo&&cdGo(${JSONObject.quote(t)})", null)
+    }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 5)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_FILE) {
+            fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            fileCb = null
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        web.evaluateJavascript("window.cdBack?cdBack():false") { r ->
+            if (r != "true") moveTaskToBack(true)
+        }
+    }
+
+    /** A webes felület innen éri el a telefon funkcióit. */
+    inner class Bridge {
+        private val ctx get() = this@MainActivity.applicationContext
+
+        @JavascriptInterface
+        fun version(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun token(): String = Prefs.str(ctx, "token")
+
+        @JavascriptInterface
+        fun initFirebase(json: String) {
+            if (json != Prefs.str(ctx, "fb")) Prefs.get(ctx).edit().putString("fb", json).commit()
+            Fire.init(ctx)
+        }
+
+        @JavascriptInterface
+        fun setSa(json: String) {
+            Prefs.put(ctx, "sa" to json)
+        }
+
+        @JavascriptInterface
+        fun push(tokens: String, data: String) {
+            try { Push.send(ctx, JSONArray(tokens), JSONObject(data)) } catch (e: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun syncState(json: String) {
+            try {
+                val o = JSONObject(json)
+                Prefs.put(
+                    ctx,
+                    "db" to o.optString("db"),
+                    "sp" to o.optString("sp"),
+                    "me" to o.optString("me"),
+                    "members" to (o.optJSONObject("members") ?: JSONObject()).toString()
+                )
+                val t = Prefs.str(ctx, "token")
+                if (t.isNotEmpty()) Net.saveToken(ctx, t)
+            } catch (e: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun refreshWidget() {
+            CatWidget.refresh(ctx)
+        }
+
+        @JavascriptInterface
+        fun vibrate(pattern: String) {
+            val p = pattern.split(",").mapNotNull { it.trim().toLongOrNull() }.toLongArray()
+            if (p.isNotEmpty()) Notif.vibrate(ctx, p)
+        }
+
+        @JavascriptInterface
+        fun schedule(id: String, at: String, title: String, body: String) {
+            val t = at.toLongOrNull() ?: return
+            try { ReminderReceiver.schedule(ctx, id, t, title, body) } catch (e: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun cancel(id: String) {
+            try { ReminderReceiver.cancel(ctx, id) } catch (e: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun share(text: String) {
+            runOnUiThread {
+                val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                startActivity(Intent.createChooser(i, "Meghívó küldése"))
+            }
+        }
+    }
+
+    companion object {
+        private const val REQ_FILE = 42
+    }
+}

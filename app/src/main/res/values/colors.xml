@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cd_bg">#FFF8EF</color>
+    <color name="cd_ink">#2A1C10</color>
+    <color name="cd_mu">#8B7259</color>
+    <color name="cd_peach">#FCE3CC</color>
+    <color name="cd_sand">#F6EBDD</color>
+    <color name="cd_teal">#1F7A74</color>
+    <color name="cd_coral">#E8636F</color>
+</resources>
