@@ -38,6 +38,7 @@ class App : Application() {
         super.onCreate()
         Notif.channels(this)
         Fire.init(this)
+        if (Push.saJson(this).isEmpty()) thread { Push.loadSaFromDb(this) }
     }
 }
 
@@ -248,7 +249,20 @@ object Push {
     fun saJson(ctx: Context): String {
         val p = Prefs.str(ctx, "sa")
         if (p.isNotEmpty()) return p
-        return try { String(Base64.decode(BuildConfig.SA_B64, Base64.DEFAULT), Charsets.UTF_8) } catch (e: Exception) { "" }
+        val built = try { String(Base64.decode(BuildConfig.SA_B64, Base64.DEFAULT), Charsets.UTF_8) } catch (e: Exception) { "" }
+        return if (built.contains("private_key")) built else ""
+    }
+
+    /** Ha a telefonon nincs meg a kulcs, magától lekéri a közös adatbázisból (cfg/sa). Háttérszálon hívandó. */
+    fun loadSaFromDb(ctx: Context): String {
+        val b = Prefs.base(ctx) ?: return ""
+        val (code, body) = Net.http("GET", "$b/cfg/sa.json")
+        if (code != 200 || body == "null") { Prefs.put(ctx, "saDb" to "nincs ($code)"); return "" }
+        return try {
+            val v = org.json.JSONTokener(body).nextValue()
+            val s = if (v is String) v else v.toString()
+            if (s.contains("private_key")) { Prefs.put(ctx, "sa" to s, "saDb" to "ok"); s } else ""
+        } catch (e: Exception) { "" }
     }
 
     private fun log(ctx: Context, s: String) {
@@ -257,11 +271,11 @@ object Push {
     }
 
     fun send(ctx: Context, tokens: JSONArray, data: JSONObject) {
-        val saStr = saJson(ctx)
-        if (saStr.isEmpty()) { log(ctx, "Nincs küldőkulcs (cfg/sa) a telefonon"); return }
         if (tokens.length() == 0) { log(ctx, "A másik telefon még nem regisztrált (nincs token)"); return }
         thread {
             try {
+                val saStr = saJson(ctx).ifEmpty { loadSaFromDb(ctx) }
+                if (saStr.isEmpty()) { log(ctx, "Nincs küldőkulcs: az adatbázisban sincs (" + Prefs.str(ctx, "saDb") + ")"); return@thread }
                 val sa = JSONObject(saStr)
                 var project = sa.optString("project_id", "")
                 if (project.isEmpty()) project = try { JSONObject(Prefs.str(ctx, "fb")).optString("projectId", "") } catch (e: Exception) { "" }

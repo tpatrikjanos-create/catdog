@@ -207,6 +207,7 @@ class MainActivity : Activity() {
         fun retryFirebase() {
             Fire.init(ctx)
             Fire.fetchToken(ctx)
+            if (Push.saJson(ctx).isEmpty()) kotlin.concurrent.thread { Push.loadSaFromDb(ctx) }
         }
 
         @JavascriptInterface
