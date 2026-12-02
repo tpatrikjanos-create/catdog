@@ -390,6 +390,72 @@ object Notif {
         out
     } catch (e: Exception) { null }
 
+    /** Messenger-szerű beszélgetés-értesítés: kerek kép, név, az utolsó néhány üzenet egymás alatt, válasz gomb. */
+    fun showChat(ctx: Context, from: String, fromName: String, text: String, type: String, pattern: String? = null, picture: android.graphics.Bitmap? = null) {
+        try {
+            val me = Prefs.str(ctx, "me")
+            val convId = "chat"
+            val av = avatar(ctx, from)
+            val sender = androidx.core.app.Person.Builder().setName(fromName.ifEmpty { "CatDog" }).setKey(from)
+                .apply { if (av != null) setIcon(androidx.core.graphics.drawable.IconCompat.createWithAdaptiveBitmap(av)) }.build()
+            val mePerson = androidx.core.app.Person.Builder().setName("Te").setKey(me.ifEmpty { "me" }).build()
+            // beszélgetés-parancsikon: ettől kerül az értesítés a „Beszélgetések” közé, kerek profilképpel
+            val open = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra("tab", "chat")
+            val sc = androidx.core.content.pm.ShortcutInfoCompat.Builder(ctx, convId)
+                .setShortLabel(fromName.ifEmpty { "CatDog" }).setLongLived(true).setPerson(sender).setIntent(open)
+                .apply { if (av != null) setIcon(androidx.core.graphics.drawable.IconCompat.createWithAdaptiveBitmap(av)) }
+                .build()
+            try { androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(ctx, sc) } catch (e: Exception) {}
+            // az utolsó 6 üzenet (amíg meg nem nyitod az appot)
+            val hist = try { JSONArray(Prefs.str(ctx, "nHist").ifEmpty { "[]" }) } catch (e: Exception) { JSONArray() }
+            hist.put(JSONObject().put("k", from).put("n", fromName).put("t", text).put("w", System.currentTimeMillis()))
+            while (hist.length() > 6) hist.remove(0)
+            Prefs.put(ctx, "nHist" to hist.toString())
+            val style = NotificationCompat.MessagingStyle(mePerson)
+            for (i in 0 until hist.length()) {
+                val o = hist.getJSONObject(i)
+                val p = if (o.optString("k") == me) null else if (o.optString("k") == from) sender
+                    else androidx.core.app.Person.Builder().setName(o.optString("n")).setKey(o.optString("k")).build()
+                style.addMessage(o.optString("t"), o.optLong("w"), p)
+            }
+            if (picture != null) {
+                val m = NotificationCompat.MessagingStyle.Message("✏️ Rajz", System.currentTimeMillis(), sender)
+                try {
+                    val f = java.io.File(ctx.cacheDir, "notif_draw.png")
+                    f.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    m.setData("image/png", androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f))
+                } catch (e: Exception) {}
+                style.addMessage(m)
+            }
+            val pi = PendingIntent.getActivity(ctx, 1, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val remote = androidx.core.app.RemoteInput.Builder(ReplyReceiver.KEY).setLabel("Válasz…").build()
+            val replyPi = PendingIntent.getBroadcast(ctx, 2, Intent(ctx, ReplyReceiver::class.java),
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val reply = NotificationCompat.Action.Builder(R.drawable.ic_stat, "Válasz", replyPi)
+                .addRemoteInput(remote).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                .setShowsUserInterface(false).build()
+            val b = NotificationCompat.Builder(ctx, if (type == "buzz") buzzChannel(pattern) else "chat")
+                .setSmallIcon(R.drawable.ic_stat)
+                .setColor(0xFFF29B4B.toInt())
+                .setStyle(style)
+                .setShortcutId(convId)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .addAction(reply)
+            if (av != null) b.setLargeIcon(av)
+            if (type == "buzz") b.setVibrate(pattern(pattern))
+            NotificationManagerCompat.from(ctx).notify(CHAT_ID, b.build())
+        } catch (e: SecurityException) {
+        } catch (e: Exception) {
+            show(ctx, type, fromName, text, from = from, pattern = pattern, picture = picture)
+        }
+    }
+    const val CHAT_ID = 4242
+
     fun show(ctx: Context, type: String, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt(), picture: android.graphics.Bitmap? = null, from: String = "", pattern: String? = null) {
         val channel = when (type) {
             "buzz" -> buzzChannel(pattern)

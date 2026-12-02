@@ -48,11 +48,16 @@ class FcmService : FirebaseMessagingService() {
                 "unread" to (Prefs.get(this).getInt("unread", 0) + 1)
             )
         }
+        val fromName = d["fromName"] ?: Prefs.name(this, from)
         if (type == "draw") {
             val img = d["img"] ?: ""
             val bmp = Drawing.fetch(this, img)
             Prefs.put(this, "lastFrom" to from, "lastText" to "Rajzolt neked! ✏️", "lastTime" to System.currentTimeMillis(), "lastType" to "draw", "wDraw" to if (bmp != null) "1" else null)
-            Notif.show(this, "msg", title, body, picture = bmp, from = from)
+            Notif.showChat(this, from, fromName, "✏️ Rajzolt neked", "msg", picture = bmp)
+        } else if (type == "msg" && d["topic"].isNullOrEmpty()) {
+            Notif.showChat(this, from, fromName, body, "msg")
+        } else if (type == "buzz") {
+            Notif.showChat(this, from, fromName, "📳 Megrezgetett!", "buzz", pattern = d["pattern"])
         } else {
             Notif.show(this, type, title, body, from = from, pattern = d["pattern"])
         }
@@ -111,6 +116,27 @@ class ReminderReceiver : BroadcastReceiver() {
             val p = pi(ctx, id, null, null, PendingIntent.FLAG_NO_CREATE) ?: return
             am.cancel(p)
             p.cancel()
+        }
+    }
+}
+
+/** Válasz közvetlenül az értesítésből (mint a Messengerben). */
+class ReplyReceiver : BroadcastReceiver() {
+    companion object { const val KEY = "reply" }
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val text = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY)?.toString()?.trim() ?: return
+        if (text.isEmpty()) return
+        val pending = goAsync()
+        thread {
+            try {
+                val me = Prefs.str(ctx, "me")
+                val myName = Prefs.name(ctx, me).ifEmpty { "Valaki" }
+                Net.postChat(ctx, "msg", text)
+                Push.send(ctx, Prefs.otherTokens(ctx), JSONObject().put("type", "msg").put("title", myName).put("body", text)
+                    .put("from", me).put("fromName", myName).put("sp", Prefs.str(ctx, "sp")))
+                Notif.showChat(ctx, me, myName, text, "msg")
+                CatWidget.refresh(ctx)
+            } finally { pending.finish() }
         }
     }
 }

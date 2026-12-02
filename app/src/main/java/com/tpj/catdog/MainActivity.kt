@@ -18,6 +18,7 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import java.io.File
 import java.io.FileInputStream
+import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -109,7 +110,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        Prefs.put(this, "unread" to 0, "wDraw" to null)
+        Prefs.put(this, "unread" to 0, "wDraw" to null, "nHist" to null)
+        NotificationManagerCompat.from(this).cancel(Notif.CHAT_ID)
         CatWidget.refresh(this)
     }
 

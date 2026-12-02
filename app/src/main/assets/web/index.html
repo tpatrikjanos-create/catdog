@@ -984,7 +984,7 @@ function notifCard(){
       h("div",{style:"display:flex;gap:8px;margin-top:10px"},
         h("button",{class:"btn alt",style:"flex:1",onclick:()=>{if(!d.token){N.retryFirebase();toast("Újrapróbálom…");return setTimeout(draw,4000)}
           N.push(JSON.stringify([d.token]),JSON.stringify({type:"msg",title:"CatDog",body:"Ez egy próba magadnak 🐾",from:"test",sp:cfg.sp}));toast("Küldés magadnak…");setTimeout(draw,4000)}},"Próba magamnak"),
-        h("button",{class:"btn",style:"flex:1",onclick:()=>{notifyOthers({type:"msg",title:myName(),body:"Próba értesítés 🐾"});toast("Elküldve");setTimeout(draw,4000)}},other.length===1?"Próba → "+other[0].name:"Próba a többieknek")));
+        h("button",{class:"btn",style:"flex:1",onclick:()=>{sendMsg("chat",{text:"Próba üzenet 🐾"},{type:"msg",title:myName(),body:"Próba üzenet 🐾"});toast("Elküldve – a chatben is látszik");setTimeout(draw,4000)}},other.length===1?"Próba → "+other[0].name:"Próba a többieknek")));
   };
   draw();registerToken();return box;
 }
