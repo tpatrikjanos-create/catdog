@@ -789,12 +789,32 @@ function vList(){
     for(const it of items){
       const row=h("div",{class:"litem"},
         h("button",{class:"chk","aria-label":"Megvettem",onclick:()=>{row.classList.add("gone");buzz(10);setTimeout(()=>write({["list/"+it.id]:null}),280)}}),
-        h("div",{style:"flex:1;min-width:0;font-weight:700"},it.name),
+        h("div",{style:"flex:1;min-width:0;cursor:pointer",onclick:()=>openListNote(it)},
+          h("div",{style:"font-weight:700"},it.name),
+          it.note?h("div",{class:"sm mu",style:"font-weight:600;margin-top:2px;white-space:pre-wrap;word-break:break-word"},"💬 "+it.note):null),
+        h("button",{class:"icon","aria-label":"Megjegyzés",style:"background:none;border:0;font-size:20px;padding:4px 6px;opacity:"+(it.note?1:.45),onclick:()=>openListNote(it)},"✏️"),
         petImg(it.by));
       box.append(row);
     }
   };
   return{el,update};
+}
+
+/* Megjegyzés (és név) szerkesztése egy listatételhez – bármikor, bárki */
+function openListNote(it){
+  sheet((b,close)=>{
+    const nm=h("input",{value:it.name,"aria-label":"Termék"});
+    const ta=h("textarea",{placeholder:"pl. 2 literes, laktózmentes, a kék dobozos…",rows:3,style:"width:100%"});ta.value=it.note||"";
+    const save=()=>{const n=nm.value.trim()||it.name,t=ta.value.trim();
+      write({["list/"+it.id+"/name"]:n,["list/"+it.id+"/note"]:t||null});
+      if(t&&t!==(it.note||""))notifyOthers({type:"list",title:myName()+" megjegyzést írt",body:n+": "+t});
+      buzz(8);close()};
+    b.append(h("h2",{style:"margin-bottom:10px"},"Megjegyzés"),field("Termék",nm),field("Megjegyzés",ta),
+      h("div",{style:"display:flex;gap:8px;margin-top:8px"},
+        it.note?h("button",{class:"btn alt",style:"flex:1",onclick:()=>{ta.value="";save()}},"Törlés"):null,
+        h("button",{class:"btn",style:"flex:2",onclick:save},"Mentés")));
+    setTimeout(()=>ta.focus(),250);
+  });
 }
 
 /* ================= MENÜ: swipe-os választás ================= */
