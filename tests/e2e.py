@@ -20,7 +20,7 @@ async def phone(b, uid, user, theme="light"):
     pg.on("pageerror", lambda e: errs.append(str(e)))
     await pg.route("https://securetoken.googleapis.com/**", lambda r: r.fulfill(status=200, content_type="application/json", body='{"id_token":"I","refresh_token":"R","expires_in":"3600"}'))
     await pg.route("**/cdn.mindmegette.hu/**", lambda r: r.abort())
-    await pg.add_init_script(NATIVE % (uid, uid) + f"if(!localStorage.getItem('cd.auth')){{localStorage.setItem('cd.auth',JSON.stringify({{uid:'{uid}',rt:'R',id:'I',exp:Date.now()+3e6,user:'{user}'}}));localStorage.setItem('cd.cfg2',JSON.stringify({{db:'{DB}',sp:'main',me:'{uid}'}}));localStorage.setItem('cd.theme','\"{theme}\"')}}")
+    await pg.add_init_script(NATIVE % (uid, uid) + f"if(!localStorage.getItem('cd.auth')){{localStorage.setItem('cd.auth',JSON.stringify({{uid:'{uid}',rt:'R',id:'I',exp:Date.now()+3e6,user:'{user}'}}));localStorage.setItem('cd.cfg2',JSON.stringify({{db:'{DB}',sp:'main',me:'{uid}'}}));localStorage.setItem('cd.theme','\"{theme}\"');localStorage.setItem('cd.clog','99')}}")
     await pg.goto(f"http://127.0.0.1:{WP}/index.html"); await pg.wait_for_timeout(1200)
     return pg, errs
 async def shot(pg, n):
@@ -37,6 +37,7 @@ async def main():
       "tasks": {"t1": {"title": "Porszívózás", "to": "all", "by": "u1", "due": D(0), "status": "open", "repeat": "weekly"}, "t3": {"title": "Autó műszaki", "to": "u1", "by": "u1", "due": D(4), "status": "open"}},
       "list": {"l1": {"name": "Tej", "by": "u2", "at": 1, "note": "2 literes, laktózmentes"}, "l2": {"name": "Kenyér", "by": "u1", "at": 2}, "l3": {"name": "Paradicsom", "by": "u2", "at": 3, "note": "fürtös, 1 kg"}},
       "buys": {"alma": {"n": "Alma", "c": 9, "t": now - 5 * 864 * 10**5}, "zabpehely": {"n": "Zabpehely", "c": 4, "t": now - 8 * 864 * 10**5}},
+      "topics": {"old": {"title": "Nappali színe", "by": "u2", "created": now - 20 * 864 * 10**5, "until": now - 19 * 864 * 10**5, "votes": {"u1": 1, "u2": 1}}},
       "swipes": {"u2": {"s1": 1}}, "settings": {"budget": 320000},
       "spend": {D()[:7]: {"s1": {"amount": 48210, "merchant": "Spar", "date": D()[:7] + "-01", "cat": "élelmiszer"}, "s2": {"amount": 27900, "merchant": "MVM", "date": D()[:7] + "-01", "cat": "rezsi"}, "s3": {"amount": 12400, "merchant": "Bisztró", "date": D()[:7] + "-01", "cat": "étterem"}}}})
     async with async_playwright() as p:
@@ -74,9 +75,16 @@ async def main():
             await d.click("[aria-label=Kettőnk]"); await d.wait_for_timeout(400); await shot(d, "kettonk"); await d.click(".pk >> text=Éhes"); await a.wait_for_timeout(900)
             ok("Éhes" in await a.inner_text(".hd") and "cat_hungry" in await a.locator(".hd img").first.get_attribute("src"), "hangulat látszik a másiknál")
             # téma, szavazás
-            await a.click("[aria-label=Továbbiak]"); await a.wait_for_timeout(350); await a.click("text=Új téma"); await a.wait_for_timeout(400)
+            await a.click("[aria-label=Továbbiak]"); await a.wait_for_timeout(350); await a.click(".sheet >> text=Új téma"); await a.wait_for_timeout(400)
             await a.fill(".sheet input >> nth=0", "Szilveszter a Balatonon?"); await a.click("text=Téma indítása"); await a.wait_for_timeout(900); await shot(a, "tema"); await a.click("[aria-label=Vissza]"); await a.wait_for_timeout(300)
-            await d.click("text=Én is"); await a.wait_for_timeout(800); ok("Megbeszélve" in await a.inner_text(".bars"), "téma szavazása átmegy")
+            await a.click(".seg >> text=Témák"); await a.wait_for_timeout(300); t = await txt(a)
+            ok("Dorinára vár" in t and "Nappali színe" in t, "régi, lejárt téma is látszik, és tudni, kire vár"); await shot(a, "temak_a")
+            ok("1" in await d.inner_text(".seg"), "új téma jelzése a másiknál"); await d.click(".seg >> text=Témák"); await d.wait_for_timeout(300); ok("Te jössz" in await txt(d), "a másiknál: te jössz"); await shot(d, "temak")
+            await d.click(".tl >> text=Szilveszter"); await d.wait_for_timeout(500); await d.fill(".page input[aria-label=Üzenet]", "Nézek apartmant"); await d.keyboard.press("Enter"); await d.click("text=Benne vagyok"); await a.wait_for_timeout(1200)
+            t = await a.inner_text(".tl"); ok(t.count("Megbeszélve") == 2 and "Dorina: Nézek apartmant" in t and await a.locator(".tl .un").count() == 1, "téma: üzenet, döntés, olvasatlan jelzés"); await shot(d, "tema_lap")
+            await a.click(".tl >> text=Szilveszter"); await a.wait_for_timeout(1300); await a.click("[aria-label=Vissza]"); await a.wait_for_timeout(400); ok(await a.locator(".tl .un").count() == 0, "megnyitás után olvasott")
+            await a.click(".tl >> text=Nappali"); await a.wait_for_timeout(300); await a.click("[aria-label='Téma törlése']"); await a.wait_for_timeout(350); await a.click(".sheet >> text=Törlöm"); await d.wait_for_timeout(900); ok("old" not in get("main/topics"), "téma törlése")
+            await d.click("[aria-label=Vissza]"); ok(await a.evaluate("cdBack()") is True, "vissza gomb a beszélgetéshez visz"); await d.click(".seg >> text=Beszélgetés"); await a.wait_for_timeout(400)
             await shot(a, "chat")
             # közös nap
             await a.evaluate("write({'days/n1':{title:'Évfordulónk',date:'2020-'+fmt(addDays(new Date(),3)).slice(5),yearly:true,by:'u1'}})"); await a.wait_for_timeout(300)
@@ -118,6 +126,9 @@ async def main():
                 await d.evaluate("localStorage.setItem('cd.theme','\"dark\"');applyTheme()")
                 for x, n in [("Chat", "sotet_chat"), ("Naptár", "sotet_naptar"), ("Lista", "sotet_lista"), ("Költés", "sotet_koltes")]: await tab(d, x); await shot(d, n)
                 await d.click("[aria-label=Beállítások]"); await shot(d, "sotet_beall"); await d.click("[aria-label=Vissza]")
+            # changelog: frissítés után egyszer felugrik, utána nem
+            await a.evaluate("localStorage.setItem('cd.clog','1')"); await a.reload(); await a.wait_for_timeout(2300); ok("Frissült a CatDog" in await txt(a) and "Új kinézet és 12" not in await txt(a), "frissítés után látszik, mi változott"); await shot(a, "changelog")
+            await a.reload(); await a.wait_for_timeout(2300); ok("Frissült a CatDog" not in await txt(a), "másodszor nem ugrik fel")
         except Exception as e:
             fails.append("megszakadt: " + str(e)[:600]); print("HIBA  megszakadt:", str(e)[:600])
             for pg, n in ((a, "hiba_a"), (d, "hiba_d")):

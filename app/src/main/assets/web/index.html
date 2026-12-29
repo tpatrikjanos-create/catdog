@@ -61,6 +61,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--link)}
 .bar{display:flex;align-items:center;gap:12px;margin:0 20px 10px;padding:12px 12px 12px 16px;border-radius:18px;flex:none}
 .bar .x{flex:1;min-width:0}.bar .x b{font:600 17px/1.25 Gabarito,sans-serif;display:block}.bar .x span{font-size:14px;opacity:.9}
 .bars{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;flex:none}.bars::-webkit-scrollbar{display:none}.bars .bar{flex:0 0 calc(100% - 40px);scroll-snap-align:center}.bars .bar+.bar{margin-left:-10px}
+.seg .un,.li .un{background:var(--orange);color:#16201B;font-size:12px;font-weight:600;border-radius:10px;min-width:20px;text-align:center;line-height:20px;padding:0 6px;flex:none;display:inline-block}.seg .un{margin-left:8px}
+.tl .li{min-height:88px}.tth{width:60px;height:60px;border-radius:16px;flex:none;display:grid;place-items:center;background-size:cover;background-position:center}.tl .x span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tl .new b{font-weight:600}.tl .new .x span{color:var(--tx)}
+.tl .end{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}.st{font-size:13px;font-weight:600;border-radius:9px;padding:3px 9px}
+.cl{padding:0;margin:0 0 20px;list-style:none}.cl li{display:flex;gap:10px;padding:7px 0}.cl svg{flex:none;margin-top:1px;color:var(--link)}
 /* chat */
 .msgs{display:flex;flex-direction:column;padding:4px 0 12px}
 .day{align-self:center;font-size:13px;color:var(--mu);margin:12px 0}
@@ -144,6 +148,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--link)}
 <body>
 <div id="root"></div>
 <script src="recipes.js"></script>
+<script src="changelog.js"></script>
 <script>
 "use strict";
 /* ================= alapok ================= */
@@ -321,7 +326,7 @@ function registerToken(){
   if(t&&memb(cfg.me).fcm!==t){write({["members/"+cfg.me+"/fcm"]:t})}
   else if(!t&&tokenTries++<20)setTimeout(registerToken,3000);
 }
-let seenT=0;function seen(){if(!cfg.me||tab!=="chat"||document.hidden)return;const now=Date.now(),last=Math.max(0,...list(T.chat).filter(m=>m.from!==cfg.me).map(m=>m.t||0));
+let seenT=0;function seen(){if(!cfg.me||tab!=="chat"||chatMode!=="chat"||document.hidden)return;const now=Date.now(),last=Math.max(0,...list(T.chat).filter(m=>m.from!==cfg.me).map(m=>m.t||0));
   if(now-seenT<(last>(memb(cfg.me).seen||0)?1000:60000))return;seenT=now;write({["members/"+cfg.me+"/seen"]:now})}
 
 /* ================= világos / sötét ================= */
@@ -337,7 +342,7 @@ applyTheme();setInterval(applyTheme,60000);
 let tab=LS("cd.tab","chat"),view=null;
 const TABS=[["chat","Chat"],["cal","Naptár"],["cart","Lista"],["menu","Menü"],["coin","Költés"]];
 function unread(){const s=memb(cfg.me).seen||0;return list(T.chat).filter(m=>m.from!==cfg.me&&(m.t||0)>s).length}
-const badgeN=k=>k==="chat"&&tab!=="chat"?unread():k==="cart"?list(T.list).length:0;
+const badgeN=k=>k==="chat"&&tab!=="chat"?unread()+topicsUnread():k==="cart"?list(T.list).length:0;
 const badge=n=>n?h("span",{class:"badge"},n>9?"9+":n):null;
 function render(){
   const root=$("#root");root.replaceChildren();
@@ -351,7 +356,7 @@ function render(){
 function showErr(){let e=$("#dberr");if(!dbErr){if(e)e.remove();return}if(!e){e=h("div",{id:"dberr",class:"err",role:"alert"});document.body.append(e)}e.textContent=dbErr}
 function go(t){if(t===tab){view&&view.top&&view.top();return}tab=t;LSset("cd.tab",t);render();buzz(8)}
 window.cdGo=t=>{if(!auth.rt)return;if(sheetClose)sheetClose();closePage();if(TABS.some(x=>x[0]===t)){tab=t;LSset("cd.tab",t);render()}};
-window.cdOpenTopic=id=>{window.cdGo("chat");let n=0;const f=()=>{if((T.topics||{})[id])openTopic(id);else if(n++<20)setTimeout(f,300)};f()};
+window.cdOpenTopic=id=>{chatMode="topics";window.cdGo("chat");let n=0;const f=()=>{if((T.topics||{})[id])openTopic(id);else if(n++<20)setTimeout(f,300)};f()};
 let chT=null;function changed(p){
   clearTimeout(chT);chT=setTimeout(()=>{
     if(!cfg.me)return;showErr();
@@ -380,10 +385,11 @@ function ask(title,lead,yes,fn,no="Mégse",noFn){
   sheet((b,close)=>b.append(h("h2",{},title),lead?h("p",{class:"lead"},lead):h("div",{style:"height:10px"}),h("div",{class:"row"},
     h("button",{class:"btn alt grow",onclick:()=>{close();noFn&&noFn()}},no),h("button",{class:"btn grow",onclick:()=>{close();fn()}},yes))));
 }
-window.cdBack=()=>{if(sheetClose){sheetClose();return true}const m=$(".match");if(m){m.remove();return true}if(page){closePage();return true}if(tab!=="chat"&&auth.rt){go("chat");return true}return false};
+window.cdBack=()=>{if(sheetClose){sheetClose();return true}const m=$(".match");if(m){m.remove();return true}if(page){closePage();return true}if(tab!=="chat"&&auth.rt){go("chat");return true}if(chatMode!=="chat"&&auth.rt){chatMode="chat";view&&view.update&&view.update();return true}return false};
 const field=(label,input)=>h("label",{class:"field"},h("span",{},label),input);
 const group=(label,...kids)=>h("div",{class:"field"},h("span",{},label),kids);
 const chip=(on,label,fn)=>h("button",{class:"chip"+(on?" on":""),"aria-pressed":String(!!on),onclick:fn},label);
+let chatMode="chat"; // a Chat fülön: "chat" vagy "topics"
 let page=null; // teljes képernyős oldal (téma, emlékek)
 function closePage(){if(page){page.el.remove();page=null}}
 function ago(t){if(!t)return"Még nem járt itt";const m=Math.round((Date.now()-t)/6e4);return m<3?"Most itt van":m<60?m+" perce járt itt":m<1440?Math.round(m/60)+" órája járt itt":Math.round(m/1440)+" napja járt itt"}
@@ -576,35 +582,62 @@ function cardEl(m){
       forMe&&t.status==="requested"?h("div",{class:"row"},h("button",{class:"btn alt s grow",onclick:()=>answerTask(m.task,"declined")},"Most nem"),h("button",{class:"btn s grow",onclick:()=>answerTask(m.task,"accepted")},"Elvállalom")):null)}
   return null;
 }
-const topics=()=>list(T.topics).sort((a,b)=>(b.created||0)-(a.created||0));
-const tActive=t=>(t.until||0)>Date.now();
+/* Témák: nem járnak le, csak kézzel törölhetők. Elöl, ahol új üzenet van vagy rám vár a döntés; hátul a lezártak. */
+const lastMsg=t=>list((T.tchat||{})[t.id]).sort((a,b)=>(b.t||0)-(a.t||0))[0];
+function topicUnread(t){
+  const s=((memb(cfg.me).tseen||{})[t.id])||0,n=list((T.tchat||{})[t.id]).filter(m=>m.from!==cfg.me&&(m.t||0)>s).length;
+  return n||(!s&&t.by!==cfg.me&&!(t.votes||{})[cfg.me]&&Date.now()-(t.created||0)<7*DAY?1:0);
+}
+const topicsUnread=()=>list(T.topics).reduce((s,t)=>s+topicUnread(t),0);
+const onto=n=>{if(/a$/i.test(n))return n.slice(0,-1)+"ára";if(/e$/i.test(n))return n.slice(0,-1)+"ére";return n+(/[aáoóuú]/i.test(n)?"ra":"re")};
+function topicState(t){ // [felirat, szín, sorrend]
+  const v=t.votes||{},ms=members();
+  if(ms.some(m=>v[m.id]===-1))return["Nem tetszik","t-all",3];
+  if(ms.length>1&&ms.every(m=>v[m.id]===1))return["Megbeszélve","t-dog",2];
+  if(!v[cfg.me])return["Te jössz","t-cat",0];
+  const w=ms.find(m=>!v[m.id]);return w?[onto(w.name)+" vár","t-all",1]:["Nyitott","t-all",1];
+}
+function topics(){
+  return list(T.topics).map(t=>{const l=lastMsg(t);return{...t,un:topicUnread(t),st:topicState(t),last:l,at:Math.max(t.created||0,l?l.t||0:0)}})
+    .sort((a,b)=>(b.un>0)-(a.un>0)||a.st[2]-b.st[2]||b.at-a.at);
+}
+function topicRow(t){
+  const th=h("div",{class:"tth "+(t.img?"":"t-all")},t.img?null:ico("topic",24));
+  if(t.img){th.style.backgroundColor="var(--fill2)";const set=u=>{if(u)th.style.backgroundImage="url("+JSON.stringify(u)+")"};if(IMG.has(t.img))set(IMG.get(t.img));else loadImg(t.img).then(set)}
+  return h("button",{class:"li"+(t.un?" new":""),onclick:()=>openTopic(t.id)},th,
+    h("span",{class:"x"},h("b",{},t.title),h("span",{},t.last?(t.last.from===cfg.me?"Te":memb(t.last.from).name)+": "+(msgText(t.last)||"új bejegyzés"):t.note||memb(t.by).name+" nyitotta")),
+    h("span",{class:"end"},h("span",{class:"st "+t.st[1]},t.st[0]),t.un?h("span",{class:"un","aria-label":t.un+" új"},t.un):null));
+}
 function vChat(){
-  const mb=msgBox("chat"),head=h("div",{style:"flex:none"}),strip=h("div",{class:"bars"});let hk="",sk="";
-  const el=h("div",{style:"display:contents"},head,strip,mb.main,composer("chat",()=>myName()));
+  const mb=msgBox("chat"),head=h("div",{style:"flex:none"}),strip=h("div",{class:"bars"}),seg=h("div",{class:"seg",style:"margin:0 20px 8px;flex:none"}),comp=composer("chat",()=>myName());let hk="",sk="",tk="";
+  const tl=h("div",{class:"main tl"}),nb=h("div",{style:"padding:8px 20px 12px;flex:none"},h("button",{class:"btn block",onclick:openNewTopic},ico("plus",20),"Új téma"));
+  const el=h("div",{style:"display:contents"},head,strip,seg,mb.main,comp,tl,nb);
   const update=()=>{
-    const o=others()[0],k=o?[o.id,o.name,o.pet,moodOf(o.id),ago(o.seen||0),others().length].join():"";
+    const o=others()[0],k=o?[o.id,o.name,o.pet,moodOf(o.id),ago(o.seen||0),others().length].join():""+live;
     if(k!==hk||!head.firstChild){hk=k;const md=o&&MOODS.find(x=>x[0]===moodOf(o.id));
       head.replaceChildren(h("div",{class:"hd"},h("button",{class:"who1","aria-label":"Kettőnk",onclick:openUs},o?avatar(o.id,50,true):null,h("span",{},h("b",{},o?othersName():"Chat"),h("small",{},!o?(live?"Még nincs itt a párod":"Kapcsolódás…"):md&&md[0]?md[1]+" · "+ago(o.seen||0).toLowerCase():ago(o.seen||0)))),
         h("button",{class:"rb","aria-label":"Rezgetés",onclick:doBuzz},ico("vib",22)),gearBtn()))}
-    const act=topics().filter(tActive),mm=members(),k2=JSON.stringify(act)+Math.floor(Date.now()/36e5)+mm.length+JSON.stringify(upd);
-    if(k2!==sk){sk=k2;strip.replaceChildren(updBar(),act.map(t=>{const v=t.votes||{},yes=mm.filter(m=>v[m.id]===1),mine=v[cfg.me];
-      return h("div",{class:"bar "+tint(t.by)},h("button",{class:"x",onclick:()=>openTopic(t.id)},h("b",{class:"ell"},t.title),h("span",{},(yes.length===mm.length?"Megbeszélve":yes.length?yes.map(m=>m.id===cfg.me?"Te benne vagy":m.name+" benne van").join(", "):"Mit szólsz?")+" · még "+Math.max(1,Math.ceil((t.until-Date.now())/36e5))+" óra")),
-        mine?null:h("button",{class:"btn ink s",onclick:()=>castVote(t.id,1)},yes.length?"Én is":"Benne vagyok"))}))}
+    const u=JSON.stringify(upd);if(u!==sk){sk=u;strip.replaceChildren(updBar())}
+    const on=chatMode==="topics",ts=topics(),nT=ts.reduce((s,t)=>s+t.un,0),nC=on?unread():0,cnt=n=>n?h("span",{class:"un"},n>9?"9+":n):null;
+    const sw=(m,l,n)=>h("button",{class:chatMode===m?"on":"","aria-pressed":String(chatMode===m),onclick:()=>{if(chatMode===m)return;chatMode=m;buzz(6);update();if(m==="chat")mb.bottom()}},l,cnt(n));
+    seg.replaceChildren(sw("chat","Beszélgetés",nC),sw("topics","Témák",nT));
+    [mb.main,comp].forEach(e=>e.style.display=on?"none":"");[tl,nb].forEach(e=>e.style.display=on?"":"none");
+    if(on){const k2=JSON.stringify([ts,members().map(m=>[m.name,m.pet])]);if(k2!==tk){tk=k2;
+      tl.replaceChildren(ts.length?ts.map(topicRow):h("div",{class:"empty"},pic("cat","happy"),h("b",{},"Még nincs téma"),"Amit meg kell beszélnetek, annak itt külön helye van: szekrény, nyaralás, ajándék."))}return}
     mb.update(list(T.chat).sort((a,b)=>(a.t||0)-(b.t||0)),h("div",{class:"empty"},pic(o?o.pet:"cat","happy"),h("b",{},"Még nincs üzenet"),"Írj, rajzolj, vagy rezgesd meg a másikat."));
     seen();
   };
-  return{el,update,top:mb.bottom};
+  return{el,update,top:()=>chatMode==="topics"?tl.scrollTop=0:mb.bottom()};
 }
 /* --- Kettőnk: hangulat, közös napok, emlékek, archívum --- */
 function openUs(){
   sheet((b,close)=>{
-    const cur=moodOf(cfg.me),me=memb(cfg.me),later=fn=>()=>{close();setTimeout(fn,300)},nd=nextDays()[0],arch=topics().filter(t=>!tActive(t)).length;
+    const cur=moodOf(cfg.me),me=memb(cfg.me),later=fn=>()=>{close();setTimeout(fn,300)},nd=nextDays()[0];
     const row=(ic,l,s,fn)=>h("button",{class:"li",onclick:later(fn)},h("span",{class:"rb"},ico(ic,21)),h("span",{class:"x"},h("b",{},l),s?h("span",{},s):null),ico("right",18));
     b.append(h("h2",{},"Hogy vagy?"),h("p",{class:"lead"},othersName()+" a widgeten is látja az állatod arcán, 12 óráig."),
       h("div",{class:"pk",style:"margin-bottom:16px"},MOODS.map(([k,l])=>h("button",{class:cur===k?"on":"",onclick:()=>{close();write({["members/"+cfg.me+"/mood"]:k?{k,t:Date.now()}:null});buzz(10);toast(k?"Beállítva: "+l.toLowerCase():"Hangulat törölve");if(k)notifyOthers({type:"mood",title:myName()+" most "+l.toLowerCase(),body:k==="hungry"?"Mi legyen a vacsora?":"Írj neki pár szót"})}},pic(me.pet||"dog",k),l))),
       row("heart","Közös napok",nd?nd.title+": "+inDays(nd.left):"Évforduló, születésnap, nyaralás",openDays),
-      row("album","Emlékek","Fotók és rajzok a chatből",openAlbum),
-      arch?row("topic","Lezárt témák",arch+" téma",openArchive):null);
+      row("album","Emlékek","Fotók és rajzok a chatből",openAlbum));
   });
 }
 /* Közös napok: évente ismétlődő vagy egyszeri, visszaszámlálóval */
@@ -715,45 +748,46 @@ function openNewTopic(){
       imgs.length<4?h("button",{class:"rb",style:bx,onclick:()=>file.click(),"aria-label":"Kép hozzáadása"},ico("cam",24)):null);
     file.onchange=async()=>{for(const f of [...file.files].slice(0,4-imgs.length))try{imgs.push(await shrink(f,1280,.72))}catch(e){toast(e.message)}file.value="";drawThumbs()};
     drawThumbs();
-    b.append(h("h2",{},"Új téma"),h("p",{class:"lead"},"Külön beszélgetés szavazással. 24 óráig aktív, utána a lezárt témák közé kerül."),field("Miről beszéljünk?",title),field("Link",link),group("Képek",thumbs),file,field("Megjegyzés",note),
+    b.append(h("h2",{},"Új téma"),h("p",{class:"lead"},"Külön beszélgetés szavazással. A Témák fülön marad, amíg nem törlitek."),field("Miről beszéljünk?",title),field("Link",link),group("Képek",thumbs),file,field("Megjegyzés",note),
       h("button",{class:"btn block",onclick:()=>{const ti=title.value.trim();if(!ti)return title.focus();
         const id=uid(),u={},ids=imgs.map(x=>{const iid=uid();u["img/"+iid]=x;IMG.set(iid,x);return iid});
         let ln=link.value.trim();if(ln&&!/^https?:\/\//.test(ln))ln="https://"+ln;
-        u["topics/"+id]={title:ti,link:ln,note:note.value.trim(),imgs:ids,img:ids[0]||"",by:cfg.me,created:Date.now(),until:Date.now()+DAY,votes:{[cfg.me]:1}};
+        u["topics/"+id]={title:ti,link:ln,note:note.value.trim(),imgs:ids,img:ids[0]||"",by:cfg.me,created:Date.now(),votes:{[cfg.me]:1}};
         u["chat/"+uid()]={type:"topic",from:cfg.me,t:Date.now(),topic:id,text:ti};
-        write(u);close();notifyOthers({type:"topic",title:myName()+" új témát nyitott",body:ti,topic:id});setTimeout(()=>openTopic(id),320)}},"Téma indítása"));
+        write(u);close();chatMode="topics";notifyOthers({type:"topic",title:myName()+" új témát nyitott",body:ti,topic:id});setTimeout(()=>openTopic(id),320)}},"Téma indítása"));
   });
 }
-function openArchive(){
-  sheet((b,close)=>{b.append(h("h2",{},"Lezárt témák"),topics().filter(t=>!tActive(t)).map(t=>h("div",{class:"li"},
-      h("button",{class:"x",onclick:()=>{close();setTimeout(()=>openTopic(t.id),300)}},h("b",{},t.title),h("span",{},resultLabel(t)+" · "+dayLabel(fmt(new Date(t.created||0))))),
-      h("button",{class:"btn alt s",onclick:()=>{write({["topics/"+t.id+"/until"]:Date.now()+DAY});close();toast("Újra aktív 24 óráig");setTimeout(()=>openTopic(t.id),300)}},"Újranyitom"))))});
+function deleteTopic(t){
+  ask("Törlöd ezt a témát?",t.title+": az üzenetek és a képek is törlődnek, mindkettőtöknél.","Törlöm",()=>{
+    const u={["topics/"+t.id]:null,["tchat/"+t.id]:null};for(const i of t.imgs||[])u["img/"+i]=null;
+    for(const m of list((T.tchat||{})[t.id])){if(m.img)u["img/"+m.img]=null;if(m.audio)u["img/"+m.audio]=null}
+    for(const m of members())if((m.tseen||{})[t.id])u["members/"+m.id+"/tseen/"+t.id]=null;
+    closePage();write(u);toast("Téma törölve")});
 }
-function resultLabel(t){const v=t.votes||{},y=members().filter(m=>v[m.id]===1).length,n=members().filter(m=>v[m.id]===-1).length;
-  return y&&y===members().length?"Megbeszélve":n?"Nem tetszett":y?"Félig megbeszélve":"Nincs döntés"}
 function openTopic(id){
   closePage();if(sheetClose)sheetClose();
   const mb=msgBox("tchat/"+id),head=h("div"),votes=h("div",{class:"votes"}),titleEl=h("h1",{class:"ell"}),subEl=h("small");
   mb.main.prepend(head);
-  const el=h("div",{class:"page"},h("div",{class:"hd"},h("button",{class:"rb","aria-label":"Vissza",onclick:closePage},ico("left",22)),h("div",{class:"grow"},titleEl,subEl)),
+  const el=h("div",{class:"page"},h("div",{class:"hd"},h("button",{class:"rb","aria-label":"Vissza",onclick:closePage},ico("left",22)),h("div",{class:"grow"},titleEl,subEl),h("button",{class:"rb","aria-label":"Téma törlése",onclick:()=>deleteTopic({id,...(T.topics||{})[id]})},ico("trash",20))),
     mb.main,votes,composer("tchat/"+id,()=>myName()+": "+(((T.topics||{})[id]||{}).title||"Téma")));
-  let headKey="",vk="";
+  let headKey="",vk="",seenLock=false;
   const update=()=>{
     const t=(T.topics||{})[id];if(!t){closePage();return}
-    titleEl.textContent=t.title;subEl.textContent=memb(t.by).name+" nyitotta · "+(tActive(t)?"még "+Math.max(1,Math.ceil((t.until-Date.now())/36e5))+" óra":"lezárva");
+    titleEl.textContent=t.title;subEl.textContent=memb(t.by).name+" nyitotta, "+dayLabel(fmt(new Date(t.created||0)));
     const hk=JSON.stringify([t.imgs,t.link,t.note]);
     if(hk!==headKey){headKey=hk;
       const ims=(t.imgs||[]).map(iid=>{const im=h("img",{alt:"",onclick:()=>openImg(im.src)});loadImg(iid).then(u=>{if(u)im.src=u});return im});
       head.replaceChildren(ims.length?h("div",{class:"tpics"},ims):null,
         t.link?h("a",{class:"act",href:t.link,target:"_blank",style:"text-decoration:none;color:inherit;margin-bottom:12px"},ico("link",22),h("span",{class:"grow"},h("b",{class:"ell"},t.link.replace(/^https?:\/\/(www\.)?/,"").split("/")[0]),h("small",{class:"ell",style:"display:block"},t.link))):null,
         t.note?h("p",{style:"margin:0 0 12px"},t.note):null)}
-    const v=t.votes||{},k=JSON.stringify([v,tActive(t),members().map(m=>m.name)]),res=resultLabel(t);
+    const v=t.votes||{},k=JSON.stringify([v,members().map(m=>m.name)]),res=topicState({id,...t})[0];
     if(k!==vk){vk=k;votes.replaceChildren(
       h("div",{class:"row",style:"margin-bottom:10px;flex-wrap:wrap"},members().map(m=>h("span",{class:"row",style:"gap:6px;margin-right:8px"},avatar(m.id,28),h("span",{class:"sm"},m.name+": "+(v[m.id]===1?"benne van":v[m.id]===-1?"nem tetszik":"még gondolkodik"))))),
       res==="Megbeszélve"?h("p",{class:"b",style:"color:var(--link);margin-bottom:10px"},"Megbeszélve, mindketten benne vagytok."):null,
-      tActive(t)?h("div",{class:"row"},h("button",{class:"btn s grow "+(v[cfg.me]===-1?"ink":"alt"),onclick:()=>castVote(id,-1)},"Nem tetszik"),h("button",{class:"btn s grow "+(v[cfg.me]===1?"":"alt"),onclick:()=>castVote(id,1)},"Benne vagyok"))
-        :h("button",{class:"btn alt block s",onclick:()=>{write({["topics/"+id+"/until"]:Date.now()+DAY});toast("Újra aktív 24 óráig")}},"Újranyitom 24 órára"))}
+      h("div",{class:"row"},h("button",{class:"btn s grow "+(v[cfg.me]===-1?"ink":"alt"),onclick:()=>castVote(id,-1)},"Nem tetszik"),h("button",{class:"btn s grow "+(v[cfg.me]===1?"":"alt"),onclick:()=>castVote(id,1)},"Benne vagyok")))}
     mb.update(list((T.tchat||{})[id]).sort((a,b)=>(a.t||0)-(b.t||0)),h("div",{class:"empty"},"Mit szólsz hozzá? Írj, küldj képet, vagy szavazz lent."));
+    // olvasottság: ha nyitva van, minden itt lévő üzenet látott
+    const sn=((memb(cfg.me).tseen||{})[id])||0,lm=Math.max(1,...list((T.tchat||{})[id]).map(m=>m.t||0));if(!document.hidden&&(!sn||lm>sn)&&!seenLock){seenLock=true;setTimeout(()=>seenLock=false,800);write({["members/"+cfg.me+"/tseen/"+id]:Math.max(Date.now(),lm)})}
   };
   document.body.append(el);page={el,update,id};update();
 }
@@ -1139,6 +1173,16 @@ const doUpdate=()=>{if(!upd)return;window.cdUpdState("Letöltés…");try{N.inst
 const updBar=()=>upd?h("div",{class:"bar t-all"},h("div",{class:"x"},h("b",{},"Új CatDog-verzió jött"),h("span",{},upd.state||"Az adataid megmaradnak")),h("button",{class:"btn ink s",onclick:doUpdate},"Frissítem")):null;
 function checkUpdate(force){if(!N||!N.checkUpdate)return;if(!force&&Date.now()-LS("cd.updT",0)<36e5*3)return;LSset("cd.updT",Date.now());try{N.checkUpdate()}catch(e){}}
 
+/* ================= ÚJDONSÁGOK (changelog.js) ================= */
+const clBlock=c=>[h("h3",{},c.t),h("p",{class:"mu sm",style:"margin:4px 0 6px"},(([y,m,d])=>y+". "+MON[m-1]+" "+d+".")(c.d.split("-").map(Number))),h("ul",{class:"cl"},c.items.map(x=>h("li",{},ico("tick",20,2.2),h("span",{},x))))];
+function showNews(){ // frissítés utáni első indításkor
+  const top=CHANGELOG[0].n,was=LS("cd.clog",null);if(was===top)return;
+  if(was==null&&!members().length)return LSset("cd.clog",top); // most telepítette, neki minden új
+  const nw=CHANGELOG.filter(c=>was==null?c.n===top:c.n>was);LSset("cd.clog",top);
+  if(nw.length)sheet((b,close)=>b.append(h("div",{style:"text-align:center;margin-bottom:8px"},h("img",{src:petSrc(memb(cfg.me).pet,"happy"),alt:"",style:"width:104px;height:104px"}),h("h2",{},"Frissült a CatDog")),nw.map(clBlock),h("button",{class:"btn block",onclick:close},"Rendben")));
+}
+const openNews=()=>sheet((b,close)=>b.append(h("h2",{style:"margin-bottom:18px"},"Újdonságok"),CHANGELOG.map(clBlock),h("button",{class:"btn block",onclick:close},"Rendben")));
+
 /* ================= BEÁLLÍTÁSOK ================= */
 const RULES="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": false,\n    \"h\": {\n      \"$space\": {\n        \".read\": \"auth != null && auth.token.email.matches(/^(patrik|dorina)@catdog\\\\.local$/)\",\n        \".write\": \"auth != null && auth.token.email.matches(/^(patrik|dorina)@catdog\\\\.local$/)\"\n      }\n    }\n  }\n}";
 function openSettings(focus){
@@ -1172,6 +1216,7 @@ function openSettings(focus){
           group("Adatbázis-szabályok",h("button",{class:"btn alt s",onclick:()=>{try{navigator.clipboard.writeText(RULES);toast("Kimásolva")}catch(e){}}},"Szabályok másolása")),
           d.lastPush?h("p",{class:"mu sm",style:"overflow-wrap:anywhere;margin-bottom:6px"},"Utolsó küldés: "+d.lastPush):null,d.lastRecv?h("p",{class:"mu sm"},"Utolsó fogadott: "+d.lastRecv):null,d.tokenErr?h("p",{class:"red sm"},d.tokenErr):null):null),
       h("section",{class:"sec"},h("p",{class:"mu",style:"margin-bottom:12px"},"Belépve: "+(auth.user||"?")+". Verzió: "+(N&&N.version?N.version():"web")),h("div",{class:"stack"},
+        h("button",{class:"btn alt block",onclick:openNews},"Újdonságok"),
         N&&N.checkUpdate?h("button",{class:"btn alt block",onclick:()=>{toast("Megnézem…");checkUpdate(true);setTimeout(()=>{if(!upd)toast("Ez a legfrissebb verzió")},5000)}},"Van új verzió?"):null,
         h("button",{class:"btn alt block",onclick:()=>ask("Kilépsz?","Az adatok megmaradnak, a jelszavaddal bármikor visszaléphetsz.","Kilépek",()=>{closePage();logout()})},"Kijelentkezés"))));
     main.scrollTop=y;
@@ -1190,7 +1235,8 @@ function setMorning(){try{N&&N.setMorning&&N.setMorning(LS("cd.morn",true),LS("c
 /* ================= indulás ================= */
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){applyTheme();flush();if(!live)connect();changed();tokenTries=0;setTimeout(registerToken,1500);checkUpdate()}else if(!AU.paused)AU.pause()});
 render();
-if(cfg.db&&cfg.sp&&auth.rt){connect();flush();changed();setMorning();setTimeout(checkUpdate,4000)}
+if(cfg.db&&cfg.sp&&auth.rt){connect();flush();changed();setMorning();setTimeout(checkUpdate,4000);setTimeout(()=>{if(!sheetClose&&!page)showNews()},900)}
+else LSset("cd.clog",CHANGELOG[0].n);
 setInterval(()=>{if(cfg.db&&auth.rt&&(!live||Date.now()-connT>50*60000))connect()},30000); // 50 percenként friss belépőjeggyel
 setInterval(()=>{if(auth.rt&&!document.hidden)changed()},60000); // "5 perce járt itt", hátralévő idők
 </script>
