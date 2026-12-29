@@ -35,6 +35,7 @@ class App : Application() {
         super.onCreate()
         Notif.channels(this)
         Fire.init(this)
+        Morning.schedule(this)
     }
 }
 
@@ -73,6 +74,11 @@ object Prefs {
             if (t.isNotEmpty()) out.put(t)
         }
         return out
+    }
+    /** Hangulat: 12 óráig él. */
+    fun mood(ctx: Context, id: String): String {
+        val m = members(ctx).optJSONObject(id)?.optJSONObject("mood") ?: return ""
+        return if (System.currentTimeMillis() - m.optLong("t") < 12 * 3600000L) m.optString("k") else ""
     }
     fun name(ctx: Context, id: String): String = members(ctx).optJSONObject(id)?.optString("name", "") ?: ""
     fun pet(ctx: Context, id: String): String = members(ctx).optJSONObject(id)?.optString("pet", "dog") ?: "dog"
@@ -151,6 +157,19 @@ object Net {
         if (text != null) o.put("text", text)
         if (pattern != null) o.put("pattern", pattern)
         return http("PUT", Net.au(ctx, "$b/chat/$id.json"), o.toString()).first in 200..299
+    }
+
+    /** Tételek felírása a bevásárlólistára (az értesítésből írt válaszból). */
+    fun addToList(ctx: Context, names: List<String>): Boolean {
+        val b = Prefs.base(ctx) ?: return false
+        val me = Prefs.str(ctx, "me")
+        val now = System.currentTimeMillis()
+        val o = JSONObject()
+        names.forEachIndexed { i, n ->
+            val id = java.lang.Long.toString(now, 36) + Integer.toString((Math.random() * 1679616).toInt() + i, 36)
+            o.put(id, JSONObject().put("name", n).put("by", me).put("at", now + i))
+        }
+        return http("PATCH", Net.au(ctx, "$b/list.json"), o.toString()).first in 200..299
     }
 }
 
@@ -235,8 +254,13 @@ object Push {
 
     private fun b64(b: ByteArray): String = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 
-    private fun sa(ctx: Context): JSONObject =
-        JSONObject(ctx.resources.openRawResource(R.raw.sa).bufferedReader().use { it.readText() })
+    /** Az új kulcs a jelszóval védett közös adatbázisból jön (Beállítások > Haladó); amíg nincs ilyen, a régi, beépített él. */
+    private fun sa(ctx: Context): JSONObject {
+        val fromDb = Prefs.str(ctx, "saDb2")
+        if (fromDb.contains("private_key")) return JSONObject(fromDb)
+        return JSONObject(ctx.resources.openRawResource(R.raw.sa).bufferedReader().use { it.readText() })
+    }
+    fun forgetAccess() { accessToken = null }
 
     private fun token(sa: JSONObject): String? {
         val cached = accessToken
@@ -368,25 +392,32 @@ object Notif {
 
     fun tabFor(type: String): String = when (type) {
         "task", "event", "nudge", "rem" -> "cal"
-        "list" -> "cart"
+        "list", "shop" -> "cart"
         "match", "menu" -> "menu"
+        "spend" -> "coin"
+        "morning" -> "cal"
         else -> "chat"
     }
 
-    @SuppressLint("MissingPermission")
+    fun petRes(pet: String, mood: String): Int = when (pet) {
+        "cat" -> when (mood) { "happy" -> R.drawable.pet_cat_happy; "love" -> R.drawable.pet_cat_love; "tired" -> R.drawable.pet_cat_tired; "hungry" -> R.drawable.pet_cat_hungry; "sad" -> R.drawable.pet_cat_sad; else -> R.drawable.pet_cat }
+        "bunny" -> when (mood) { "happy" -> R.drawable.pet_bunny_happy; "love" -> R.drawable.pet_bunny_love; "tired" -> R.drawable.pet_bunny_tired; "hungry" -> R.drawable.pet_bunny_hungry; "sad" -> R.drawable.pet_bunny_sad; else -> R.drawable.pet_bunny }
+        else -> when (mood) { "happy" -> R.drawable.pet_dog_happy; "love" -> R.drawable.pet_dog_love; "tired" -> R.drawable.pet_dog_tired; "hungry" -> R.drawable.pet_dog_hungry; "sad" -> R.drawable.pet_dog_sad; else -> R.drawable.pet_dog }
+    }
+
     /** A küldő kedvence kerek képként (mint a profilkép a Messengerben). */
     fun avatar(ctx: Context, from: String): android.graphics.Bitmap? = try {
-        val res = when (Prefs.pet(ctx, from)) { "cat" -> R.drawable.pet_cat; "bunny" -> R.drawable.pet_bunny; else -> R.drawable.pet_dog }
+        val res = petRes(Prefs.pet(ctx, from), Prefs.mood(ctx, from))
         val src = android.graphics.BitmapFactory.decodeResource(ctx.resources, res)
         val size = 192
         val out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
         val cv = android.graphics.Canvas(out)
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        paint.color = 0xFFFDEBD3.toInt()
+        paint.color = when (Prefs.pet(ctx, from)) { "cat" -> 0xFFFFE0C7.toInt(); "bunny" -> 0xFFDCE3F5.toInt(); else -> 0xFFCFE4D8.toInt() }
         cv.drawCircle(size / 2f, size / 2f, size / 2f, paint)
-        val k = 0.82f * size / maxOf(src.width, src.height)
-        val w = src.width * k; val hgt = src.height * k
-        cv.drawBitmap(src, null, android.graphics.RectF((size - w) / 2, (size - hgt) / 2 + 6, (size + w) / 2, (size + hgt) / 2 + 6), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        val clip = android.graphics.Path().apply { addCircle(size / 2f, size / 2f, size / 2f, android.graphics.Path.Direction.CW) }
+        cv.clipPath(clip)
+        cv.drawBitmap(src, null, android.graphics.RectF(0f, 0f, size.toFloat(), size.toFloat()), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
         out
     } catch (e: Exception) { null }
 
@@ -437,7 +468,7 @@ object Notif {
                 .setShowsUserInterface(false).build()
             val b = NotificationCompat.Builder(ctx, if (type == "buzz") buzzChannel(pattern) else "chat")
                 .setSmallIcon(R.drawable.ic_stat)
-                .setColor(0xFFF29B4B.toInt())
+                .setColor(ACCENT)
                 .setStyle(style)
                 .setShortcutId(convId)
                 .setContentIntent(pi)
@@ -455,9 +486,29 @@ object Notif {
         }
     }
     const val CHAT_ID = 4242
+    const val SHOP_ID = 4343
 
-    fun show(ctx: Context, type: String, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt(), picture: android.graphics.Bitmap? = null, from: String = "", pattern: String? = null) {
-        val channel = when (type) {
+    /** "Éppen vásárol, kell valami?" – a beírt válasz rögtön a bevásárlólistára kerül. */
+    @SuppressLint("MissingPermission")
+    fun showShop(ctx: Context, from: String, title: String, body: String, done: String? = null) {
+        val open = Intent(ctx, MainActivity::class.java).putExtra("tab", "cart").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pi = PendingIntent.getActivity(ctx, SHOP_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val replyPi = PendingIntent.getBroadcast(ctx, 3, Intent(ctx, ReplyReceiver::class.java).setAction(ReplyReceiver.ACTION_LIST).putExtra("from", from).putExtra("title", title).putExtra("body", body),
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val add = NotificationCompat.Action.Builder(R.drawable.ic_cart, "Ezt kérem", replyPi)
+            .addRemoteInput(androidx.core.app.RemoteInput.Builder(ReplyReceiver.KEY).setLabel("Pl. tej, kenyér").build()).setShowsUserInterface(false).build()
+        val b = NotificationCompat.Builder(ctx, "chat").setSmallIcon(R.drawable.ic_stat).setColor(ACCENT)
+            .setContentTitle(title).setContentText(done ?: body).setStyle(NotificationCompat.BigTextStyle().bigText(done ?: body))
+            .setAutoCancel(true).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setOnlyAlertOnce(done != null).addAction(add)
+        avatar(ctx, from)?.let { b.setLargeIcon(it) }
+        try { NotificationManagerCompat.from(ctx).notify(SHOP_ID, b.build()) } catch (e: SecurityException) {}
+    }
+    val ACCENT = 0xFF1E5B47.toInt()
+
+    @SuppressLint("MissingPermission")
+    fun show(ctx: Context, type: String, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt(), picture: android.graphics.Bitmap? = null, from: String = "", pattern: String? = null, topic: String = "", urgent: Boolean = false) {
+        val channel = when (if (urgent) "rem" else type) {
             "buzz" -> buzzChannel(pattern)
             "msg" -> "chat"
             "rem" -> "rem"
@@ -465,11 +516,12 @@ object Notif {
         }
         val open = Intent(ctx, MainActivity::class.java)
             .putExtra("tab", tabFor(type))
+            .putExtra("topic", topic)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pi = PendingIntent.getActivity(ctx, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat)
-            .setColor(0xFFF29B4B.toInt())
+            .setColor(ACCENT)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

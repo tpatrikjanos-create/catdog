@@ -23,6 +23,12 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      - name: Két telefonos teszt (ha elbukik, nem készül APK)
+        run: |
+          set -o pipefail
+          pip install -q playwright && python3 -m playwright install --with-deps chromium > /dev/null
+          python3 tests/e2e.py 2>&1 | tee build.log
+
       - name: APK fordítása
         run: |
           set -o pipefail
