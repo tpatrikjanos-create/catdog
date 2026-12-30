@@ -50,6 +50,7 @@
                 android:resource="@xml/catdog_widget_info" />
         </receiver>
 
+        <activity android:name=".SmokeActivity" android:exported="true" />
         <receiver android:name=".WidgetAction" android:exported="false" />
         <receiver android:name=".ReplyReceiver" android:exported="false" />
         <receiver android:name=".Morning" android:exported="false">
