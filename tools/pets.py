@@ -55,6 +55,29 @@ def pet(k,m):
     b={"dog":DOG,"cat":CAT,"bunny":BUN}[k]
     b+=mouth("dog",m)+DOG2 if k=="dog" else NOSE+mouth(k,m)
     return b+eye(x1,y,m,-1)+eye(x2,y,m,1)+(Z if m=="tired" else "")
+# --- simogatás: 4 képkocka (kutya: farokcsóválás, cica: dorombolás, nyuszi: fülmozgatás), felszálló szívekkel
+HEART="M0 9c-8-5.500-13-10-13-16a6.600 6.600 0 0 1 13-2.500 6.600 6.600 0 0 1 13 2.500c0 6-5 10.500-13 16z"
+def hearts(i):
+    o=""
+    for n,(x,y,s,c) in enumerate([(22,70,.95,"#E2483D"),(180,58,1.15,"#E2483D"),(100,50,.7,"#EF7F78")]):
+        t=((i+n*1.4)%4)/4;o+=f'<path transform="translate({x+(6 if i%2 else -6)*.6:.1f} {y-t*38:.1f}) scale({s*(.75+.35*t):.2f})" d="{HEART}" fill="{c}" opacity="{1-.65*t:.2f}"/>'
+    return o
+def frame(k,i):
+    rot=lambda a,x,y,b:f'<g transform="rotate({a} {x} {y})">{b}</g>'
+    x1,x2,y={"dog":(74,126,113),"cat":(73,127,114),"bunny":(74,126,115)}[k]
+    face=(mouth("dog","")+DOG2 if k=="dog" else NOSE+mouth(k,""))+eye(x1,y,"happy" if k!="cat" else "tired",-1)+eye(x2,y,"happy" if k!="cat" else "tired",1)
+    b={"dog":DOG,"cat":CAT,"bunny":BUN}[k];ps=["<"+q for q in b.replace("\n","").split("<") if q]
+    body,head="".join(ps[:2]),ps[2:]
+    if k=="dog":
+        a=[-34,-8,14,-8][i];tail=rot(a,140,192,ln("M140 192c26-2 40-20 38-52",21,"#3B322D")+ln("M176 158c2-6 2.500-11 2-18",12,"#DDA061"))
+        return tail+body+rot([-2,0,2,0][i],100,170,"".join(head)+face)+hearts(i)
+    if k=="cat":
+        tail=rot([-5,0,5,0][i],142,194,ln("M142 194c30 0 44-18 38-40-3-12-17-12-18-1",15,"#E98B3E"))
+        w=2.6 if i%2 else 0;pr="".join(ln(f"M{x} {yy+w}q4-6 8 0t8 0",3,"#B4541B") for x,yy in ((4,150),(180,112)))
+        return tail+body+rot([-2.5,-1,2.5,1][i],100,170,"".join(head)+face)+pr+hearts(i)
+    L,Rr=[-14,-4,3,-4][i],[-3,4,14,4][i]
+    ears=rot(L,75,88,head[0])+rot(Rr,125,88,head[1])+rot(L,75,88,head[2])+rot(Rr,125,88,head[3])
+    return body+ears+"".join(head[4:])+face+hearts(i)
 svg=lambda b,vb="0 0 200 200":f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">{b}</svg>'
 if __name__=="__main__":
     from playwright.sync_api import sync_playwright
@@ -70,6 +93,8 @@ if __name__=="__main__":
             for m in MOODS:
                 n=k+("_"+m if m else "");s=svg(pet(k,m))
                 open(f"{R}/assets/web/pets/{n}.svg","w").write(s);png(s,360,360,f"{R}/res/drawable-nodpi/pet_{n}.png")
+        for k in ("dog","cat","bunny"):
+            for i in range(4): png(svg(frame(k,i)),300,300,f"{R}/res/drawable-nodpi/anim_{k}{i}.png")
         # ikon: kutya és cica egymás mellett (adaptív előtér 108dp, a középső 66dp biztosan látszik)
         duo='<g transform="translate(-4 66) scale(.98)">'+pet("dog","")+'</g><g transform="translate(112 72) scale(.98)">'+pet("cat","")+'</g>'
         circ='<clipPath id="c"><path d="M-20 0H350V262H-20z"/></clipPath>'

@@ -387,7 +387,8 @@ object Notif {
         }
         val house = NotificationChannel("house", "Feladatok, lista, események", NotificationManager.IMPORTANCE_DEFAULT)
         val rem = NotificationChannel("rem", "Emlékeztetők", NotificationManager.IMPORTANCE_HIGH)
-        nm.createNotificationChannels(listOf(msg, house, rem) + buzzes)
+        val love = NotificationChannel("love", "Simogatás és szív (csendes)", NotificationManager.IMPORTANCE_LOW)
+        nm.createNotificationChannels(listOf(msg, house, rem, love) + buzzes)
     }
 
     fun tabFor(type: String): String = when (type) {
@@ -395,7 +396,7 @@ object Notif {
         "list", "shop" -> "cart"
         "match", "menu" -> "menu"
         "spend" -> "coin"
-        "morning" -> "cal"
+        "morning" -> "chat"
         else -> "chat"
     }
 
@@ -542,7 +543,22 @@ object Notif {
         }
     }
 
-    fun vibrate(ctx: Context, pattern: LongArray) {
+    /** Csendes, összevont értesítés: egyszerre csak egy van belőle. */
+    @SuppressLint("MissingPermission")
+    fun showLove(ctx: Context, from: String, text: String) {
+        val pi = PendingIntent.getActivity(ctx, LOVE_ID, Intent(ctx, MainActivity::class.java).putExtra("tab", "chat").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = NotificationCompat.Builder(ctx, "love").setSmallIcon(R.drawable.ic_stat).setColor(ACCENT).setContentTitle(text)
+            .setContentText("A widgeten te is megsimogathatod.").setAutoCancel(true).setSilent(true).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_LOW)
+        avatar(ctx, from)?.let { b.setLargeIcon(it) }
+        try { NotificationManagerCompat.from(ctx).notify(LOVE_ID, b.build()) } catch (e: SecurityException) {}
+    }
+    const val LOVE_ID = 4545
+
+    /** Lágy rezgés (dorombolás, szív); érintés-visszajelzésként megy, így a néma módot is tiszteli. */
+    fun vibrateSoft(ctx: Context, pattern: LongArray, amp: Int) = vibrate(ctx, pattern, amp)
+
+    fun vibrate(ctx: Context, pattern: LongArray, amp: Int = 255) {
         try {
             val v: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
                 (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
@@ -552,9 +568,9 @@ object Notif {
             }
             if (v == null) return
             // teljes erővel: a rezgő szakaszok 255-ös erősséggel
-            val amps = IntArray(pattern.size) { i -> if (i % 2 == 1) 255 else 0 }
+            val amps = IntArray(pattern.size) { i -> if (i % 2 == 1) amp else 0 }
             val effect = if (v.hasAmplitudeControl()) VibrationEffect.createWaveform(pattern, amps, -1) else VibrationEffect.createWaveform(pattern, -1)
-            val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            val attrs = AudioAttributes.Builder().setUsage(if (amp == 255) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
             @Suppress("DEPRECATION")
             v.vibrate(effect, attrs)
         } catch (e: Exception) {

@@ -95,6 +95,31 @@ async def main():
             await tab(d, "Naptár"); await tab(d, "Chat"); await d.wait_for_timeout(300); await d.click("text=Elvállalom"); await a.wait_for_timeout(700)
             ok([x for x in get("main/tasks").values() if x["title"] == "Csekket befizetni"][0]["status"] == "accepted", "feladat elvállalása")
             m0 = await a.inner_text(".hd h1"); [await a.click("[aria-label='Következő hét']") for _ in range(5)]; ok(m0 != await a.inner_text(".hd h1"), "lapozásnál vált a hónap neve")
+            # teendők: fül, gyors felvétel, ismétlődés, szűrő
+            await a.click(".seg >> text=Teendők"); await a.wait_for_timeout(300); t = await txt(a); ok("Autó műszaki" in t and "Porszívózás" in t, "teendők listája"); await shot(a, "teendok")
+            await a.fill("[aria-label='Új teendő']", "Szemetet kivinni"); await a.click(".qs button >> nth=2"); await a.wait_for_timeout(400); await a.click(".sheet >> text=Hetente"); await a.wait_for_timeout(500); await a.click(".qs >> text=Részletek"); await a.wait_for_timeout(500)
+            on = await a.evaluate("[...document.querySelectorAll('.wd button')].map(b=>b.className)"); ok(on.count("on") == 1, "hét napjai választhatók")
+            for i in (1, 4):
+                if on[i] != "on": await a.click(f".wd button >> nth={i}")
+            cur = on.index("on")
+            if cur not in (1, 4): await a.click(f".wd button >> nth={cur}")
+            await shot(a, "ismetlodes"); await a.click(".sheet button:text-is('Felveszem')"); await a.wait_for_timeout(700)
+            tk = lambda n: [x for x in get("main/tasks").values() if x["title"] == n][0]
+            x = tk("Szemetet kivinni"); ok(x["repeat"] == "days:2,5" and dt.date.fromisoformat(x["due"]).isoweekday() in (2, 5) and x["due"] >= D(0), "kedd és péntek: " + x["due"])
+            await a.click("[aria-label='Szemetet kivinni kész']"); await a.wait_for_timeout(900); y = tk("Szemetet kivinni"); ok(y["due"] > x["due"] and dt.date.fromisoformat(y["due"]).isoweekday() in (2, 5) and y["status"] == "open", "kipipálva a következő alkalomra lép")
+            await a.click("text=Kész ("); await a.wait_for_timeout(300); await a.click(".li.off >> [aria-label=Visszanyitom] >> nth=0"); await a.wait_for_timeout(900); ok(tk("Szemetet kivinni")["due"] == x["due"], "visszavonva visszaáll a nap")
+            r = await a.evaluate("[stepRep('monthly','2027-01-31',31),stepRep('monthly','2027-02-28',31),stepRep('yearly','2028-02-29',29),stepRep('weekdays','2027-01-01'),stepRep('2weekly','2026-12-30'),stepRep('daily','2026-12-31')]")
+            ok(r == ["2027-02-28", "2027-03-31", "2029-02-28", "2027-01-04", "2027-01-13", "2027-01-01"], "ismétlődési szabályok " + str(r))
+            await a.click(".fl >> text=Dorina"); await a.wait_for_timeout(300); ok("Porszívózás" not in await a.inner_text(".main") and "Csekket befizetni" in await a.inner_text(".main"), "szűrés személyre"); await a.click(".fl >> text=Mind"); await a.click(".seg >> text=Naptár")
+            # reggeli kártya: naponta egy, mindkét telefonon ugyanaz, onnan is pipálható
+            await a.evaluate("write({'settings/morning':{on:false,t:'07:30'}})"); await a.wait_for_timeout(700); await a.evaluate("write({['chat/day_'+fmt(new Date())]:null})"); await a.wait_for_timeout(700)
+            await a.evaluate("(()=>{T.settings.morning={on:true,t:'07:30'};const D0=Date,at=h=>{window.Date=class extends D0{getHours(){return h}};addDayCard();window.Date=D0};at(6);window.__early=Object.keys(T.chat).some(k=>k.startsWith('day_'));at(8);at(9)})()"); await a.wait_for_timeout(900)
+            dc = [k for k in get("main/chat") if k.startswith("day_")]; ok(not await a.evaluate("__early") and dc == ["day_" + D(0)] and any(x["title"] == "Porszívózás" for x in get("main/chat")[dc[0]]["items"]), "a kártya csak a beállított idő után jön létre, egyszer")
+            await a.evaluate("write({['chat/day_'+fmt(new Date())]:{type:'day',d:fmt(new Date()),t:Date.now(),items:[{k:'task',id:'t1',title:'Porszívózás',to:'all'},{k:'ev',id:'nincs',title:'Törölt program',time:'10:00',who:'all'},{k:'meal',id:'',title:'Lecsó'}]}})"); await a.wait_for_timeout(500)
+            for q in (a, d): await tab(q, "Chat")
+            await d.wait_for_timeout(500); c = await d.inner_text(".dc"); ok("Porszívózás" in c and "Lecsó" in c and "Törölt program" not in c, "reggeli kártya a másiknál is"); await shot(a, "reggeli")
+            await d.click(".dc [aria-label='Porszívózás kész']"); await a.wait_for_timeout(900); ok(await a.locator(".dc .r.off >> text=Porszívózás").count() == 1, "a kártyán kipipálva a másiknál is kész"); await shot(a, "reggeli_kesz")
+            ok(await a.evaluate("Object.keys(T.chat).filter(k=>k.startsWith('day_')).length") == 1, "naponta egy kártya")
             # lista: javaslat, vásárlás kérdés, visszavonás
             await tab(a, "Lista"); await tab(d, "Lista"); qs = await a.inner_text(".qs"); ok(qs.strip().startswith("Alma"), "a javaslat a saját vásárlásokból jön"); await shot(a, "lista")
             await a.click("[aria-label='Kenyér megvan']"); await a.wait_for_timeout(800); ok("Éppen bevásárolsz?" in await txt(a), "kipipálásnál rákérdez"); await shot(a, "vasarlas_kerdes")

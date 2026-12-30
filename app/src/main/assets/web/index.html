@@ -113,6 +113,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--link)}
 .ae .x{flex:1;min-width:0}.ae .x b{font-weight:600;display:block;overflow-wrap:anywhere}.ae .x span{font-size:14px;opacity:.88}.ae .tm{font:600 17px Gabarito,sans-serif;flex:none}
 .ae .ck{border-color:currentColor;color:inherit}.ae .ck.on{background:var(--main);border-color:var(--main);color:var(--onmain)}.ae.done{opacity:.65}.ae.done b{text-decoration:line-through}.ae .late{font-weight:600}
 .ae .im{width:44px;height:44px;border-radius:10px;background:var(--fill2) center/cover;flex:none}
+.td .li{min-height:62px}.td .li.off b{text-decoration:line-through;color:var(--mu)}.td .lab{margin:18px 0 0;font-weight:600}.td .lab.red{color:var(--red)}.fl{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 20px 6px;flex:none}.fl .chip{flex:none}
+.wd{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}.wd button{height:44px;border-radius:12px;background:var(--fill);font-weight:500;font-size:14px;text-align:center}.wd button.on{background:var(--main);color:var(--onmain)}
+.dc{border-radius:22px;padding:16px;margin:4px 0 16px;background:var(--fill)}.dc h3{margin-bottom:2px}.dc .r{display:flex;align-items:center;gap:12px;min-height:46px;width:100%}.dc .r .x{flex:1;min-width:0;overflow-wrap:anywhere}.dc .r .tm{font:600 16px Gabarito,sans-serif;flex:none;min-width:44px}.dc .r.off .x{text-decoration:line-through;color:var(--mu)}.dc .hdr{display:flex;align-items:center;gap:12px;margin-bottom:8px}.dc .hdr img{width:52px;height:52px}
 /* menü */
 .deck{position:relative;height:min(60vh,520px);margin:12px 0 0}
 .mcard{position:absolute;inset:0;border-radius:28px;overflow:hidden;background:var(--fill2) center/cover;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -341,7 +344,7 @@ applyTheme();setInterval(applyTheme,60000);
 /* ================= felület ================= */
 let tab=LS("cd.tab","chat"),view=null;
 const TABS=[["chat","Chat"],["cal","Naptár"],["cart","Lista"],["menu","Menü"],["coin","Költés"]];
-function unread(){const s=memb(cfg.me).seen||0;return list(T.chat).filter(m=>m.from!==cfg.me&&(m.t||0)>s).length}
+function unread(){const s=memb(cfg.me).seen||0;return list(T.chat).filter(m=>m.from!==cfg.me&&m.type!=="day"&&(m.t||0)>s).length}
 const badgeN=k=>k==="chat"&&tab!=="chat"?unread()+topicsUnread():k==="cart"?list(T.list).length:0;
 const badge=n=>n?h("span",{class:"badge"},n>9?"9+":n):null;
 function render(){
@@ -365,7 +368,7 @@ let chT=null;function changed(p){
     const nav=$(".nav");if(nav)TABS.forEach(([k],i)=>{const b=nav.children[i],n=badgeN(k),old=b.querySelector(".badge");if(old)old.remove();b.append(badge(n))});
     syncNative();registerToken();
     const me=(T.members||{})[cfg.me];if(live&&auth.user&&(!me||!me.name)){const u=auth.user;write({["members/"+cfg.me+"/name"]:cap(u),["members/"+cfg.me+"/pet"]:(me&&me.pet)||(u==="dorina"?"cat":"dog"),["members/"+cfg.me+"/user"]:u,["members/"+cfg.me+"/joined"]:(me&&me.joined)||Date.now()})}
-    scheduleReminders();if(live)addRecurring();
+    scheduleReminders();setMorning();if(live){addRecurring();addDayCard()}
     clearTimeout(changed.w);changed.w=setTimeout(()=>{if(N)try{N.refreshWidget()}catch(e){}},2500);
   },60);
 }
@@ -517,7 +520,7 @@ function msgBox(path){
   const update=(all,empty)=>{
     const osl=others().map(o=>o.seen||0),oSeen=osl.length?Math.min(...osl):0,lastMine=[...all].reverse().find(m=>m.from===cfg.me&&(m.type==="msg"||m.type==="draw"));
     const seenId=lastMine&&oSeen>=(lastMine.t||0)?lastMine.id:"";
-    const refs=JSON.stringify(all.slice(-lim).map(m=>m.task?(T.tasks||{})[m.task]:m.event?(T.events||{})[m.event]:m.topic&&m.type==="topic"?((T.topics||{})[m.topic]||{}).title:0));
+    const refs=JSON.stringify(all.slice(-lim).map(m=>m.type==="day"?dayRows(m):m.task?(T.tasks||{})[m.task]:m.event?(T.events||{})[m.event]:m.topic&&m.type==="topic"?((T.topics||{})[m.topic]||{}).title:0));
     const key=lim+seenId+JSON.stringify(all.slice(-lim))+refs+JSON.stringify(members().map(m=>[m.name,m.pet]))+fmt(new Date());
     if(key===lastKey)return;lastKey=key;
     if(!all.length){box.replaceChildren(empty);return}
@@ -528,7 +531,7 @@ function msgBox(path){
     for(const m of all.slice(-lim)){
       const d=fmt(new Date(m.t||0));if(d!==ld){end();ld=d;out.push(h("div",{class:"day"},cap(dayLabel(d))))}
       const plain=m.type==="msg"||m.type==="draw"||!m.type;
-      if(!plain){end();const ref=m.task?(T.tasks||{})[m.task]:m.event?(T.events||{})[m.event]:m.topic?((T.topics||{})[m.topic]||{}).title:0,e=node(m.id,JSON.stringify([m,ref]),()=>cardEl(m));if(e)out.push(e);continue}
+      if(!plain){end();const ref=m.type==="day"?[dayRows(m),fmt(new Date()),memb(cfg.me).pet]:m.task?(T.tasks||{})[m.task]:m.event?(T.events||{})[m.event]:m.topic?((T.topics||{})[m.topic]||{}).title:0,e=node(m.id,JSON.stringify([m,ref]),()=>cardEl(m));if(e)out.push(e);continue}
       if(!g||gm.from!==m.from||(m.t||0)-(gm.t||0)>6e5){end();g=h("div",{class:"g "+(m.from===cfg.me?"me":"them")});out.push(g)}
       g.append(node(m.id,JSON.stringify(m),()=>bubble(path,m,!first&&!cache.has(m.id))));gm=m;
     }
@@ -568,10 +571,37 @@ function msgMenu(path,m){
   });
 }
 const dateTile=(ds,who)=>{const d=parseD(ds);return h("div",{class:"dt "+tint(who)},h("b",{},d.getDate()),h("i",{},MON[d.getMonth()].slice(0,3)+"."))};
+/* Reggeli kártya: a reggel mentett sorok + ami napközben jött; a pipák mindig az élő feladatot mutatják */
+function dayRows(m){
+  const its=Object.values(m.items||{}).map(x=>({...x})),has=new Set(its.map(x=>x.k+x.id));
+  if(m.d===fmt(new Date()))for(const {kind,x,late} of itemsOn(m.d)){if(has.has(kind+x.id))continue;its.push(kind==="task"?{k:"task",id:x.id,title:x.title,to:x.to,time:x.time,late}:kind==="ev"?{k:"ev",id:x.id,title:x.title,time:x.time,who:x.who||"all"}:{k:kind,id:x.id,title:x.title||x.name})}
+  return its.map(x=>{const t=x.k==="task"?(T.tasks||{})[x.id]:x.k==="ev"?(T.events||{})[x.id]:null;
+    if(x.k==="ev"&&t){if(t.date!==m.d)return null;x.title=t.title;x.time=t.time;x.who=t.who||"all"}else if(x.k==="ev"&&m.d>=fmt(new Date()))return null;
+    if(x.k==="task"){if(!t||t.status==="declined"){return null}x.title=t.title;x.to=t.to;x.done=doneOn(t,m.d);if(!x.done&&t.due>m.d)return null}return x}).filter(Boolean)
+    .sort((a,b)=>["day","ev","task","meal"].indexOf(a.k)-["day","ev","task","meal"].indexOf(b.k)||(a.time||"99").localeCompare(b.time||"99"));
+}
+function dayCard(m){
+  const rows=dayRows(m),today=m.d===fmt(new Date()),d=parseD(m.d);
+  return h("div",{class:"dc"},h("div",{class:"hdr"},pic(memb(cfg.me).pet||"dog","happy"),h("div",{},h("h3",{},today?"Jó reggelt!":cap(dayLabel(m.d))),today?h("p",{class:"mu sm"},cap(DL[d.getDay()])+", "+MON[d.getMonth()]+" "+d.getDate()+"."):null)),
+    rows.length?rows.map(x=>x.k==="task"?h("div",{class:"r"+(x.done?" off":"")},h("button",{class:"ck"+(x.done?" on":""),"aria-label":x.done?"Visszanyitom":x.title+" kész",onclick:()=>{const t=(T.tasks||{})[x.id];if(t)toggleTask({id:x.id,...t})}},x.done?ico("tick",16,2.6):null),
+        h("button",{class:"x",onclick:()=>{const t=(T.tasks||{})[x.id];if(t)openTask({id:x.id,...t})}},x.title,x.late&&!x.done?h("span",{class:"red sm"}," lejárt"):null),x.time?h("span",{class:"mu"},x.time):null,x.to==="all"?h("span",{class:"mu sm"},"közös"):avatar(x.to,28))
+      :x.k==="ev"?h("button",{class:"r",onclick:()=>{const e=(T.events||{})[x.id];if(e)openEvent({id:x.id,...e})}},h("span",{class:"tm"},x.time||"Ma"),h("span",{class:"x"},x.title),x.who&&x.who!=="all"?avatar(x.who,28):null)
+      :x.k==="meal"?h("button",{class:"r",onclick:()=>{const f=mealById(x.id);if(f)openMeal(f,m.d)}},h("span",{class:"im ph",style:`width:44px;height:44px;border-radius:12px;flex:none;background-image:url("${mealImg({id:x.id})}")`}),h("span",{class:"x"},x.title),h("span",{class:"mu sm"},"vacsora"))
+      :h("div",{class:"r"},ico("heart",22),h("span",{class:"x b"},x.title))):h("p",{class:"mu"},"Erre a napra nincs semmi."),
+    m.yr?h("button",{class:"r",onclick:openAlbum},ico("album",22),h("span",{class:"x"},"Egy éve fotót küldtetek")):null);
+}
+/* Közös reggeli beállítás; ha egyik telefon sem írta ki a kártyát időben, délelőtt az app pótolja */
+const morning=()=>({on:true,t:"07:30",...((T.settings||{}).morning||{})});
+function addDayCard(){
+  const mo=morning(),n=new Date(),hm2=pad(n.getHours())+":"+pad(n.getMinutes()),td=fmt(n);if(!mo.on||hm2<mo.t||hm2>"14:00"||(T.chat||{})["day_"+td])return;
+  const items=itemsOn(td).filter(i=>!i.was&&(i.kind!=="task"||i.x.status!=="done")).map(({kind,x,late})=>kind==="task"?{k:"task",id:x.id,title:x.title,to:x.to,time:x.time||"",late:!!late}:kind==="ev"?{k:"ev",id:x.id,title:x.title,time:x.time||"",who:x.who||"all"}:{k:kind,id:x.id,title:x.title||x.name});
+  if(items.length)write({["chat/day_"+td]:{type:"day",d:td,t:Date.now(),items}});
+}
 /* Kártyák a chatben: rezgetés, téma, esemény, feladat */
 function cardEl(m){
   const mine=m.from===cfg.me,who=memb(m.from).name;
   if(m.type==="buzz")return h("div",{class:"sy"},ico("vib",17),(mine?"Megrezgetted":who+" megrezgetett")+", "+hm(m.t||0));
+  if(m.type==="day")return dayCard(m);
   if(m.type==="sys")return h("div",{class:"sy"},m.text);
   if(m.type==="topic"){const t=(T.topics||{})[m.topic];return h("button",{class:"sy",onclick:()=>t&&openTopic(m.topic)},ico("topic",17),(mine?"Új témát nyitottál: ":who+" új témája: ")+(t?t.title:m.text))}
   if(m.type==="event"){const e=(T.events||{})[m.event];if(!e)return h("div",{class:"sy"},ico("cal",17),m.text+" (törölve)");
@@ -585,7 +615,7 @@ function cardEl(m){
 /* Témák: nem járnak le, csak kézzel törölhetők. Elöl, ahol új üzenet van vagy rám vár a döntés; hátul a lezártak. */
 const lastMsg=t=>list((T.tchat||{})[t.id]).sort((a,b)=>(b.t||0)-(a.t||0))[0];
 function topicUnread(t){
-  const s=((memb(cfg.me).tseen||{})[t.id])||0,n=list((T.tchat||{})[t.id]).filter(m=>m.from!==cfg.me&&(m.t||0)>s).length;
+  const s=((memb(cfg.me).tseen||{})[t.id])||0,n=list((T.tchat||{})[t.id]).filter(m=>m.from!==cfg.me&&m.type!=="day"&&(m.t||0)>s).length;
   return n||(!s&&t.by!==cfg.me&&!(t.votes||{})[cfg.me]&&Date.now()-(t.created||0)<7*DAY?1:0);
 }
 const topicsUnread=()=>list(T.topics).reduce((s,t)=>s+topicUnread(t),0);
@@ -800,7 +830,25 @@ function castVote(id,v){
 }
 
 /* ================= NAPTÁR: feladatok + események + menü + közös napok ================= */
-let calSel=fmt(new Date());
+let calSel=fmt(new Date()),calMode="cal"; // "cal" | "todo"
+/* Ismétlődés: "", daily, weekdays, days:1,4 (0=vasárnap), weekly, 2weekly, monthly, yearly */
+const REPS=[["","Nem"],["daily","Naponta"],["weekdays","Hétköznap"],["days","Hetente"],["2weekly","Kéthetente"],["monthly","Havonta"],["yearly","Évente"]];
+const repDays=r=>String(r||"").startsWith("days:")?r.slice(5).split(",").map(Number):null;
+function repLabel(r){
+  const d=repDays(r);if(d){if(d.length===7)return"naponta";const n=[1,2,3,4,5,6,0].filter(x=>d.includes(x)).map(x=>DL[x]);return"minden "+(n.length>1?n.slice(0,-1).join(", ")+" és "+n[n.length-1]:n[0])}
+  return{daily:"naponta",weekdays:"hétköznap",weekly:"minden héten","2weekly":"kéthetente",monthly:"minden hónapban",yearly:"minden évben"}[r]||"";
+}
+function stepRep(r,ds,anchor){ // a következő alkalom a megadott nap után
+  const d=parseD(ds),ds2=repDays(r),mon=(n)=>{const x=new Date(d.getFullYear(),d.getMonth()+n,1);x.setDate(Math.min(anchor||d.getDate(),new Date(x.getFullYear(),x.getMonth()+1,0).getDate()));return fmt(x)};
+  if(r==="monthly")return mon(1);if(r==="yearly")return mon(12);if(r==="weekly")return fmt(addDays(d,7));if(r==="2weekly")return fmt(addDays(d,14));if(r==="daily")return fmt(addDays(d,1));
+  for(let i=1;i<=7;i++){const x=addDays(d,i),w=x.getDay();if(r==="weekdays"?w>0&&w<6:ds2&&ds2.includes(w))return fmt(x)}
+  return fmt(addDays(d,7));
+}
+function nextDue(t){const td=fmt(new Date());let d=stepRep(t.repeat,t.due||td,t.rday),i=0;while(d<=td&&i++<800)d=stepRep(t.repeat,d,t.rday);return d}
+const occurs=(t,ds)=>{if(!t.repeat||!t.due||ds<=t.due)return false;let d=t.due,i=0;while(d<ds&&i++<400)d=stepRep(t.repeat,d,t.rday);return d===ds};
+const dayOf=ts=>ts?fmt(new Date(ts)):"";
+const doneOn=(t,ds)=>t.status==="done"?dayOf(t.doneAt)<=ds||!t.doneAt:!!(t.repeat&&t.last&&dayOf(t.last)>=ds&&(t.prev||"")<=ds);
+
 const dayLabel=ds=>{const n=dayDiff(ds);if(n===0)return"ma";if(n===1)return"holnap";if(n===-1)return"tegnap";const d=parseD(ds),y=d.getFullYear();return(y!==new Date().getFullYear()?y+". ":"")+MON[d.getMonth()]+" "+d.getDate()+"., "+DL[d.getDay()]};
 function itemsOn(ds){
   const td=fmt(new Date()),out=[];
@@ -808,21 +856,27 @@ function itemsOn(ds){
   for(const t of list(T.tasks)){
     if(t.status==="declined")continue;
     const late=t.status!=="done"&&t.due&&t.due<td&&ds===td;
-    if(t.due===ds||late||(!t.due&&ds===td&&t.status!=="done"))out.push({kind:"task",x:t,late,sort:t.time||"97"});
+    if(t.due===ds||late)out.push({kind:"task",x:t,late,sort:t.time||"97"});
+    else if(t.repeat&&ds===td&&dayOf(t.last)===td)out.push({kind:"task",x:t,was:true,sort:t.time||"97"}); // ma már kipipált ismétlődő
+    else if(ds>td&&occurs(t,ds))out.push({kind:"task",x:t,ghost:true,sort:t.time||"97"}); // későbbi alkalom
   }
   for(const e of list(T.events))if(e.date===ds)out.push({kind:"ev",x:e,sort:e.time||"01"});
   const mn=(T.menu||{})[ds];if(mn&&mealById(mn.mealId))out.push({kind:"meal",x:mealById(mn.mealId),day:ds,sort:"98"});
   return out.sort((a,b)=>a.sort.localeCompare(b.sort));
 }
+const calSeg=()=>{const n=todoItems().filter(t=>t.sec<2&&(t.to===cfg.me||t.to==="all")).length,sw=(m,l,c)=>h("button",{class:calMode===m?"on":"","aria-pressed":String(calMode===m),onclick:()=>{if(calMode!==m){calMode=m;buzz(6);render()}}},l,c?h("span",{class:"un"},c>9?"9+":c):null);
+  return h("div",{class:"seg",style:"margin:0 20px 10px;flex:none"},sw("cal","Naptár"),sw("todo","Teendők",n))};
 function vCal(){
-  const week=h("div",{class:"week"}),box=h("div",{class:"main"}),title=h("h1",{});
+  if(calMode==="todo")return vTodo();
+  const week=h("div",{class:"week"}),box=h("div",{class:"main"}),title=h("h1",{}),segBox=h("div",{style:"flex:none"});
   const move=n=>{calSel=fmt(addDays(parseD(calSel),n));update();box.scrollTop=0};
   const el=h("div",{style:"display:contents"},h("div",{class:"hd"},h("button",{class:"grow","aria-label":"Ugrás a mai napra",onclick:()=>{calSel=fmt(new Date());update()}},title),
     h("button",{class:"rb","aria-label":"Előző hét",onclick:()=>move(-7)},ico("left",22)),h("button",{class:"rb","aria-label":"Következő hét",onclick:()=>move(7)},ico("right",22)),
-    h("button",{class:"rb p","aria-label":"Új feladat vagy esemény",onclick:()=>openNewItem()},ico("plus",22))),week,box);
+    h("button",{class:"rb p","aria-label":"Új feladat vagy esemény",onclick:()=>openNewItem()},ico("plus",22))),segBox,week,box);
   let x0=null;week.addEventListener("touchstart",e=>{x0=e.touches[0].clientX},{passive:true});week.addEventListener("touchend",e=>{const d=e.changedTouches[0].clientX-x0;if(x0!=null&&Math.abs(d)>50)move(d<0?7:-7);x0=null});
   const update=()=>{
     const s=parseD(calSel),st=addDays(s,-((s.getDay()+6)%7)),td=fmt(new Date());
+    segBox.replaceChildren(calSeg());
     title.textContent=cap(MON[s.getMonth()])+(s.getFullYear()!==new Date().getFullYear()?" "+s.getFullYear():"");
     week.replaceChildren([0,1,2,3,4,5,6].map(i=>{const d=addDays(st,i),ds=fmt(d);return h("button",{class:(ds===calSel?"sel ":"")+(ds===td?"today ":"")+(itemsOn(ds).length?"has":""),"aria-label":dayLabel(ds),onclick:()=>{calSel=ds;update();box.scrollTop=0}},h("span",{class:"d"},DN[d.getDay()]),h("span",{class:"n"},d.getDate()),h("i"))}));
     const out=[];for(let i=0;i<21;i++){const d=addDays(s,i),ds=fmt(d),its=itemsOn(ds);if(!its.length&&i)continue;
@@ -836,18 +890,76 @@ function itemEl(it){
   if(it.kind==="day")return h("button",{class:"ae t-cat",onclick:()=>editDay(x)},ico("heart",22),h("div",{class:"x"},h("b",{},x.title),x.yrs>0?h("span",{},x.yrs+". alkalom"):null));
   if(it.kind==="meal")return h("button",{class:"ae t-all",onclick:()=>openMeal(x,it.day)},h("span",{class:"im",style:`background-image:url("${mealImg(x)}")`}),h("div",{class:"x"},h("b",{},x.name),h("span",{},"Vacsora")));
   if(it.kind==="ev")return h("button",{class:"ae "+tint(x.who),onclick:()=>openEvent(x)},h("div",{class:"x"},h("b",{},x.title),h("span",{},(x.who&&x.who!=="all"?memb(x.who).name:"Közös")+(x.remind?", emlékeztetővel":""))),h("span",{class:"tm"},x.time||""));
-  const done=x.status==="done",sub=(x.to==="all"?"Közös":memb(x.to).name)+(x.status==="requested"?", még nem válaszolt":"")+(x.repeat?", "+(x.repeat==="weekly"?"minden héten":"minden hónapban"):"");
-  return h("div",{class:"ae "+tint(x.to)+(done?" done":"")},h("button",{class:"ck"+(done?" on":""),"aria-label":done?"Visszanyitom":"Kész",onclick:()=>toggleTask(x)},done?ico("tick",16,2.6):null),
+  const done=x.status==="done"||it.was,sub=(x.to==="all"?"Közös":memb(x.to).name)+(x.status==="requested"?", még nem válaszolt":"")+(x.repeat?", "+repLabel(x.repeat):"");
+  return h("div",{class:"ae "+tint(x.to)+(done?" done":"")},it.ghost?null:h("button",{class:"ck"+(done?" on":""),"aria-label":done?"Visszanyitom":x.title+" kész",onclick:()=>toggleTask(x)},done?ico("tick",16,2.6):null),
     h("button",{class:"x",onclick:()=>openTask(x)},h("b",{},x.title),h("span",{class:it.late?"late":""},it.late?"Lejárt "+dayLabel(x.due)+", "+sub.toLowerCase():sub)),h("span",{class:"tm"},x.time||""));
 }
+/* Kipipálás. Az ismétlődő a következő alkalomra lép; ha ma már kész volt, újra koppintva visszavonja. */
 function toggleTask(t){
-  if(t.status==="done"){write({["tasks/"+t.id+"/status"]:"open"});return}
+  const p="tasks/"+t.id,td=fmt(new Date());
+  if(t.status==="done"){write({[p+"/status"]:"open",[p+"/doneAt"]:null,[p+"/doneBy"]:null});return}
+  if(t.repeat&&dayOf(t.last)===td&&t.prev){write({[p+"/due"]:t.prev,[p+"/last"]:null,[p+"/prev"]:null,[p+"/doneBy"]:null});return}
   buzz(15);
-  if(t.repeat){ // ismétlődő: a következő alkalomra lép
-    const d=parseD(t.due||fmt(new Date()));if(t.repeat==="weekly")d.setDate(d.getDate()+7);else d.setMonth(d.getMonth()+1);
-    write({["tasks/"+t.id+"/due"]:fmt(d),["tasks/"+t.id+"/last"]:Date.now(),["tasks/"+t.id+"/status"]:"open"});toast("Kész. Legközelebb: "+dayLabel(fmt(d)));
-  }else write({["tasks/"+t.id+"/status"]:"done",["tasks/"+t.id+"/doneAt"]:Date.now(),["tasks/"+t.id+"/doneBy"]:cfg.me});
+  if(t.repeat){const d=nextDue(t);write({[p+"/due"]:d,[p+"/last"]:Date.now(),[p+"/prev"]:t.due||td,[p+"/doneBy"]:cfg.me,[p+"/status"]:"open"});toast("Kész. Legközelebb: "+dayLabel(d))}
+  else{write({[p+"/status"]:"done",[p+"/doneAt"]:Date.now(),[p+"/doneBy"]:cfg.me});toast(t.title+" kész","Vissza",()=>toggleTask({...t,status:"done"}))}
   if(t.by&&t.by!==cfg.me)notifyOthers({type:"task",title:myName()+" elvégezte",body:t.title});
+}
+/* ================= TEENDŐK ================= */
+const SECS=["Lejárt","Ma","Ezen a héten","Később","Határidő nélkül","Kész"];
+function todoItems(){
+  const td=fmt(new Date()),n=new Date(),sun=fmt(addDays(n,(7-n.getDay())%7)),out=[];
+  for(const t of list(T.tasks)){if(t.status==="declined")continue;
+    if(t.status==="done"){out.push({...t,sec:5});continue}
+    if(t.repeat&&dayOf(t.last)===td)out.push({...t,sec:5,was:true});
+    out.push({...t,sec:!t.due?4:t.due<td?0:t.due===td?1:t.due<=sun?2:3})}
+  return out.sort((a,b)=>a.sec-b.sec||(a.sec===5?(b.doneAt||b.last||0)-(a.doneAt||a.last||0):(a.due||"").localeCompare(b.due||"")||(a.time||"99").localeCompare(b.time||"99")||(a.created||0)-(b.created||0)));
+}
+let doneOpen=false;
+/* egyszerű választó lap */
+const choose=(title,opts,cur,fn)=>sheet((b,close)=>b.append(h("h2",{style:"margin-bottom:8px"},title),opts.map(([v,l,s])=>h("button",{class:"li",style:"min-height:56px",onclick:()=>{close();fn(v)}},h("span",{class:"x"},h("b",{},l),s?h("span",{},s):null),cur===v?ico("tick",20,2.4):null))));
+function vTodo(){
+  const box=h("div",{class:"main td"}),segBox=h("div",{style:"flex:none"}),fl=h("div",{class:"fl"}),opts=h("div",{class:"qs"}),inp=h("input",{placeholder:"Új teendő…",enterKeyHint:"done","aria-label":"Új teendő"});
+  let who=LS("cd.todoF","mind"),due="",rep2="",to=cfg.me,key="";
+  const td=()=>fmt(new Date()),nm=id=>id==="all"?"Közös":id===cfg.me?"Az enyém":memb(id).name;
+  const dl=d=>!d?"Nincs határidő":cap(dayLabel(d)),wk=()=>{const n=new Date();return fmt(addDays(n,n.getDay()===6?7:6-n.getDay()))};
+  const drawOpts=()=>opts.replaceChildren(
+    h("button",{onclick:()=>choose("Mikorra?",[["","Nincs határidő"],[td(),"Ma"],[fmt(addDays(new Date(),1)),"Holnap"],[wk(),"Szombat"],["pick","Másik nap"]],due,v=>{if(v==="pick")setTimeout(pickDue,300);else{due=v;if(!v)rep2="";drawOpts()}})},dl(due)),
+    h("button",{onclick:()=>choose("Kinek a feladata?",[...members().map(m=>[m.id,nm(m.id)]),["all","Közös"]],to,v=>{to=v;drawOpts()})},nm(to)),
+    h("button",{onclick:()=>choose("Ismétlődik?",REPS.map(([v,l])=>[v,l]),rep2.split(":")[0],v=>{if(v&&!due)due=td();rep2=v==="days"?"days:"+parseD(due).getDay():v;drawOpts()})},rep2?cap(repLabel(rep2)):"Nem ismétlődik"),
+    h("button",{onclick:()=>openNewItem({title:inp.value.trim(),due,to,repeat:rep2,fresh:true},"task",()=>{inp.value=""})},"Részletek"));
+  const pickDue=()=>sheet((b,close)=>{const d=h("input",{type:"date",value:due||td()});b.append(h("h2",{style:"margin-bottom:16px"},"Melyik nap?"),d,h("button",{class:"btn block",style:"margin-top:14px",onclick:()=>{due=d.value;drawOpts();close()}},"Rendben"))});
+  const add=()=>{const v=inp.value.trim();if(!v){inp.focus();return}createTask({title:v,to,due,repeat:rep2});inp.value="";due="";rep2="";drawOpts()};
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter")add()});
+  const el=h("div",{style:"display:contents"},header("Teendők"),segBox,fl,box,opts,h("div",{class:"compose"},inp,h("button",{class:"rb p","aria-label":"Hozzáadás",onclick:add},ico("plus",22))));
+  const update=()=>{
+    const all=todoItems(),k=JSON.stringify([all,who,doneOpen,td(),members().map(m=>[m.name,m.pet])]);if(k===key)return;key=k;
+    segBox.replaceChildren(calSeg());
+    fl.replaceChildren([["mind","Mind"],...members().map(m=>[m.id,m.id===cfg.me?"Enyém":m.name]),["all","Közös"]].map(([v,l])=>chip(who===v,l,()=>{who=v;LSset("cd.todoF",v);to=v==="mind"?cfg.me:v;drawOpts();update()})));
+    const its=all.filter(t=>who==="mind"||t.to===who),out=[],y=box.scrollTop;
+    SECS.forEach((n,i)=>{const g=its.filter(t=>t.sec===i);if(!g.length)return;
+      if(i===5){out.push(h("button",{class:"li",style:"border:0;min-height:52px",onclick:()=>{doneOpen=!doneOpen;update()}},h("span",{class:"grow mu b"},"Kész ("+g.length+")"),h("span",{style:doneOpen?"transform:rotate(90deg)":""},ico("right",18))));
+        if(doneOpen){out.push(...g.slice(0,40).map(row));const old=g.filter(t=>t.status==="done");if(old.length)out.push(h("button",{class:"btn alt s",style:"margin-top:10px",onclick:()=>ask("Törlöd a kész feladatokat?",old.length+" feladat tűnik el, mindkettőtöknél.","Törlöm",()=>write(Object.fromEntries(old.map(t=>["tasks/"+t.id,null]))))},"Készek törlése"))}return}
+      out.push(h("div",{class:"lab"+(i===0?" red":"")},n),...g.map(row))});
+    box.replaceChildren(out.length?out:h("div",{class:"empty"},pic(memb(cfg.me).pet||"dog","happy"),h("b",{},"Nincs teendő"),"Írd be lent az elsőt. Határidőt és ismétlődést is adhatsz hozzá."));box.scrollTop=y;
+  };
+  const row=t=>{const done=t.sec===5,day=t.sec===0||t.sec>1&&t.sec<4?cap(dayLabel(t.due)):"",sub=done?(t.doneBy?memb(t.doneBy).name+", ":"")+dayLabel(dayOf(t.doneAt||t.last)):[[day,t.time].filter(Boolean).join(" "),t.to==="all"?"Közös":"",t.repeat?repLabel(t.repeat):"",t.status==="requested"?(t.to===cfg.me?"Tőled kérik":"még nem válaszolt"):"",t.note?"megjegyzéssel":""].filter(Boolean).join(" · ");
+    const r=h("div",{class:"li"+(done?" off":"")},h("button",{class:"ck"+(done?" on":""),"aria-label":done?"Visszanyitom":t.title+" kész",onclick:()=>{if(done)return toggleTask(t);if(r.classList.contains("gone"))return;r.classList.add("gone");setTimeout(()=>toggleTask(t),230)}},done?ico("tick",16,2.6):null),
+      h("button",{class:"x",onclick:()=>openTask(t)},h("b",{},t.title),sub?h("span",{class:t.sec===0?"red":""},cap(sub)):null),t.to==="all"?null:avatar(t.to,32));return r};
+  drawOpts();return{el,update,top:()=>{box.scrollTop=0}};
+}
+/* Új feladat mentése; ha másnak szól vagy közös, a chatbe is kerül és értesítést kap */
+function createTask(o){
+  const id=uid(),t={title:o.title,to:o.to,by:cfg.me,due:o.due||"",time:o.time||"",repeat:o.repeat||"",note:o.note||"",status:o.to!==cfg.me&&o.to!=="all"?"requested":"open",created:Date.now()};
+  fixRep(t);const u={["tasks/"+id]:t};
+  if(t.to!==cfg.me)u["chat/"+uid()]={type:"task",from:cfg.me,t:Date.now(),task:id,text:t.title};
+  write(u);buzz(8);
+  if(t.to!==cfg.me)notifyOthers({type:"task",title:t.to==="all"?myName()+" új közös feladatot írt":myName()+" feladatot kért tőled",body:t.title+(t.due?", "+dayLabel(t.due):"")});
+}
+function fixRep(t){ // ismétlődőhöz mindig kell nap, és az első alkalom essen jó napra
+  if(!t.repeat){t.rday=null;return}
+  if(!t.due)t.due=fmt(new Date());const w=parseD(t.due).getDay(),ds=repDays(t.repeat);
+  if((ds&&!ds.includes(w))||(t.repeat==="weekdays"&&(w===0||w===6)))t.due=stepRep(t.repeat,t.due);
+  t.rday=parseD(t.due).getDate();
 }
 function answerTask(id,st){
   const t=(T.tasks||{})[id];if(!t)return;write({["tasks/"+id+"/status"]:st});
@@ -855,7 +967,7 @@ function answerTask(id,st){
 }
 function openTask(t){
   sheet((b,close)=>{const go1=fn=>()=>{fn();close()};
-    b.append(h("h2",{},t.title),h("p",{class:"lead"},(t.to==="all"?"Közös feladat":t.to===cfg.me?"A te feladatod":memb(t.to).name+" feladata")+(t.due?", "+dayLabel(t.due)+(t.time?" "+t.time:""):"")+(t.by&&t.by!==t.to?". "+memb(t.by).name+" vette fel.":"")),
+    b.append(h("h2",{},t.title),h("p",{class:"lead"},(t.to==="all"?"Közös feladat":t.to===cfg.me?"A te feladatod":memb(t.to).name+" feladata")+(t.due?", "+dayLabel(t.due)+(t.time?" "+t.time:""):"")+(t.repeat?", "+repLabel(t.repeat):"")+(t.by&&t.by!==t.to?". "+memb(t.by).name+" vette fel.":"")),
       t.note?h("p",{style:"margin-bottom:16px"},t.note):null,
       h("div",{class:"stack"},
         t.to===cfg.me&&t.status==="requested"?h("div",{class:"row"},h("button",{class:"btn alt grow",onclick:go1(()=>answerTask(t.id,"declined"))},"Most nem"),h("button",{class:"btn grow",onclick:go1(()=>answerTask(t.id,"accepted"))},"Elvállalom"))
@@ -875,28 +987,28 @@ function openEvent(e){
 }
 const REM=[[0,"Nem kell"],[15,"15 perc"],[60,"1 óra"],[1440,"1 nap"]];
 const remindLabel=m=>(REM.find(r=>r[0]===+m)||[0,m+" perc"])[1];
-function openNewItem(edit,kindIn){
+function openNewItem(edit,kindIn,onSave){
+  const seed=edit&&edit.fresh?edit:null;if(seed)edit=null;
   let kind=kindIn||(edit&&edit.date?"ev":"task");
-  const ed={...(edit||{})};
-  let to=ed.to||ed.who||(kind==="ev"?"all":others()[0]?others()[0].id:cfg.me),rep=ed.repeat||"",rem=+(ed.remind||0);
+  const ed={...(edit||seed||{})};
+  let to=ed.to||ed.who||(kind==="ev"?"all":others()[0]?others()[0].id:cfg.me),rep=ed.repeat==="weekly"&&ed.due?"days:"+parseD(ed.due).getDay():ed.repeat||"",rem=+(ed.remind||0);
   sheet((b,close)=>{
-    const title=h("input",{value:ed.title||""}),date=h("input",{type:"date",value:ed.due||ed.date||(calSel<fmt(new Date())?fmt(new Date()):calSel)}),time=h("input",{type:"time",value:ed.time||""}),note=h("input",{placeholder:"Nem kötelező",value:ed.note||""});
+    const title=h("input",{value:ed.title||""}),date=h("input",{type:"date",value:edit||seed?ed.due||ed.date||"":(calSel<fmt(new Date())?fmt(new Date()):calSel)}),time=h("input",{type:"time",value:ed.time||""}),note=h("input",{placeholder:"Nem kötelező",value:ed.note||""});
     const sw=(k,l)=>h("button",{class:kind===k?"on":"",onclick:()=>{kind=k;draw()}},l);
     const save=()=>{
       const ti=title.value.trim();if(!ti){title.focus();return}
       const id=edit&&edit.id||uid();
       if(kind==="task"){
-        const status=edit?(edit.to!==to&&to!==cfg.me&&to!=="all"?"requested":edit.status):(to!==cfg.me&&to!=="all"?"requested":"open");
-        const o={title:ti,to,by:edit?edit.by:cfg.me,due:date.value||"",time:time.value||"",repeat:rep,note:note.value||"",status,created:edit?edit.created||0:Date.now()},u={["tasks/"+id]:o};
-        if(!edit&&to!==cfg.me)u["chat/"+uid()]={type:"task",from:cfg.me,t:Date.now(),task:id,text:ti};
-        write(u);
-        if(!edit&&to!==cfg.me)notifyOthers({type:"task",title:to==="all"?myName()+" új közös feladatot írt":myName()+" feladatot kért tőled",body:ti+(o.due?", "+dayLabel(o.due):"")});
+        const v={title:ti,to,due:date.value||"",time:time.value||"",repeat:rep,note:note.value||""};
+        if(!edit)createTask(v);
+        else{const {id:_,sec,was,...old}=edit,o={...old,...v,status:edit.to!==to&&to!==cfg.me&&to!=="all"?"requested":edit.status};fixRep(o);write({["tasks/"+id]:o})}
+        onSave&&onSave();
       }else{
         const o={title:ti,date:date.value||calSel,time:time.value||"",who:to,remind:rem,note:note.value||"",by:edit?edit.by:cfg.me},u={["events/"+id]:o};
         if(!edit)u["chat/"+uid()]={type:"event",from:cfg.me,t:Date.now(),event:id,text:ti};write(u);
         if(!edit)notifyOthers({type:"event",title:myName()+" új eseményt írt be",body:ti+", "+dayLabel(o.date)+(o.time?" "+o.time:"")});
       }
-      calSel=date.value||calSel;close();toast(tab==="cal"?"Mentve":"A naptárba került");
+      calSel=date.value||calSel;close();toast(tab==="cal"?"Mentve":kind==="task"?"Felkerült a teendők közé":"A naptárba került");
     };
     const draw=()=>{title.placeholder=kind==="task"?"Pl. Vidd le a szemetet":"Pl. Vacsora anyuéknál";
       b.replaceChildren(h("div",{class:"grab"}),
@@ -904,7 +1016,8 @@ function openNewItem(edit,kindIn){
         field(kind==="task"?"Mit kell csinálni?":"Mi lesz?",title),
         group(kind==="task"?"Kinek a feladata?":"Kinek a programja?",h("div",{class:"chips"},[...members().map(m=>[m.id,m.id===cfg.me?"Az enyém":m.name]),["all","Közös"]].map(([id,n])=>chip(to===id,n,()=>{to=id;draw()})))),
         h("div",{class:"row"},h("div",{class:"grow"},field(kind==="task"?"Határidő":"Dátum",date)),h("div",{class:"grow"},field("Időpont",time))),
-        kind==="task"?group("Ismétlődik?",h("div",{class:"chips"},[["","Nem"],["weekly","Hetente"],["monthly","Havonta"]].map(([v,l])=>chip(rep===v,l,()=>{rep=v;draw()}))))
+        kind==="task"?group("Ismétlődik?",h("div",{class:"chips"},REPS.map(([v,l])=>chip(rep.split(":")[0]===v,l,()=>{rep=v==="days"?"days:"+parseD(date.value||fmt(new Date())).getDay():v;if(v&&!date.value)date.value=fmt(new Date());draw()}))),
+            repDays(rep)?h("div",{class:"wd"},[1,2,3,4,5,6,0].map(d=>h("button",{class:repDays(rep).includes(d)?"on":"","aria-label":DL[d],onclick:()=>{let a=repDays(rep);a=a.includes(d)?a.filter(x=>x!==d):[...a,d];if(a.length)rep="days:"+a.sort().join(",");draw()}},DN[d]))):null)
           :group("Szóljak előtte?",h("div",{class:"chips"},REM.map(([v,l])=>chip(rem===v,l,()=>{rem=v;draw()})))),
         field("Megjegyzés",note),
         h("button",{class:"btn block",onclick:save},edit?"Mentés":kind==="task"?(to!==cfg.me&&to!=="all"?"Megkérem rá":"Felveszem"):"Beírom a naptárba"));
@@ -1192,7 +1305,7 @@ function openSettings(focus){
   name.addEventListener("change",()=>{const v=name.value.trim();if(v&&v!==memb(cfg.me).name){write({["members/"+cfg.me+"/name"]:v});toast("Mentve")}});
   const sec=(t,...k)=>h("section",{class:"sec"},h("h3",{},t),k);
   const pick=(k,def,opts,fn)=>h("div",{class:"chips"},opts.map(([v,l])=>chip(LS(k,def)===v,l,()=>{LSset(k,v);fn&&fn(v);draw()})));
-  const mt=h("input",{type:"time",value:LS("cd.mornT","07:30"),"aria-label":"Reggeli összefoglaló ideje"});mt.addEventListener("change",()=>{if(mt.value){LSset("cd.mornT",mt.value);setMorning();toast("Minden reggel "+mt.value+"-kor")}});
+  const mt=h("input",{type:"time",value:morning().t,"aria-label":"Reggeli összefoglaló ideje"});mt.addEventListener("change",()=>{if(mt.value){write({"settings/morning":{...morning(),t:mt.value}});toast("Mindkettőtöknek "+mt.value+"-kor jön")}});
   const st=(ok,t)=>h("p",{class:"row",style:"gap:8px;margin-bottom:8px;align-items:flex-start"},h("span",{class:ok?"":"red",style:"flex:none"},ico(ok?"tick":"x",20,2.4)),h("span",{},t));
   const draw=()=>{
     const y=main.scrollTop;let d={};try{d=N?JSON.parse(N.diag()):{}}catch(e){}
@@ -1202,7 +1315,7 @@ function openSettings(focus){
       sec("Te",field("A neved",name),group("Az állatod",petPick(()=>memb(cfg.me).pet||"dog",k=>{write({["members/"+cfg.me+"/pet"]:k});draw()}))),
       sec("Megjelenés",group("Sötét mód",pick("cd.theme","auto",[["auto","Este magától"],["light","Mindig világos"],["dark","Mindig sötét"]],applyTheme)),
         group("Widget háttere",pick("cd.wstyle","cream",[["cream","Színes"],["semi","Áttetsző"],["clear","Átlátszó"]],v=>{try{N&&N.setWidgetStyle(v)}catch(e){}}))),
-      sec("Reggeli összefoglaló",h("p",{class:"mu",style:"margin-bottom:12px"},"Egy értesítésben a mai programok, a feladataid és a vacsora."),pick("cd.morn",true,[[true,"Kérem"],[false,"Nem kérem"]],setMorning),LS("cd.morn",true)?h("div",{style:"margin-top:12px;max-width:180px"},mt):null),
+      sec("Reggeli kártya a chatben",h("p",{class:"mu",style:"margin-bottom:12px"},"A mai programok, feladatok és a vacsora, értesítéssel. Közös beállítás, mindkét telefonra érvényes."),h("div",{class:"chips"},[[true,"Kérjük"],[false,"Nem kérjük"]].map(([v,l])=>chip(morning().on===v,l,()=>{write({"settings/morning":{...morning(),on:v}});draw()}))),morning().on?h("div",{style:"margin-top:12px;max-width:180px"},mt):null),
       sec("Értesítések",!N?h("p",{class:"mu"},"Csak az Android-appban működnek."):allOk&&!bad?st(true,"Minden rendben, megkapjátok egymás értesítéseit."):[
           st(!!d.notifOn,d.notifOn?"Engedélyezve ezen a telefonon":"Ki vannak kapcsolva ezen a telefonon"),d.notifOn?null:h("button",{class:"btn s",style:"margin-bottom:12px",onclick:()=>N.openNotifSettings()},"Bekapcsolom"),
           st(!!d.token&&mine.fcm===d.token,d.token&&mine.fcm===d.token?"Ez a telefon regisztrálva van":"Ez a telefon még nincs regisztrálva, ez pár másodperc"),
@@ -1230,12 +1343,12 @@ function loadKey(){
   f.onchange=async()=>{const x=f.files[0];if(!x)return;try{const j=JSON.parse(await x.text());if(!j.private_key||!j.client_email)throw new Error("ez nem kulcsfájl");if(j.project_id!==FB.projectId)throw new Error("ez másik projekt kulcsa ("+j.project_id+")");
     write({"cfg/sa":JSON.stringify({project_id:j.project_id,client_email:j.client_email,private_key:j.private_key})});toast("Az új kulcs él mindkét telefonon")}catch(e){toast("Nem jó fájl: "+e.message)}};f.click();
 }
-function setMorning(){try{N&&N.setMorning&&N.setMorning(LS("cd.morn",true),LS("cd.mornT","07:30"))}catch(e){}}
+let mornSent="";function setMorning(){const m=morning(),k=m.on+m.t;if(k===mornSent||!N||!N.setMorning)return;mornSent=k;try{N.setMorning(m.on,m.t)}catch(e){}}
 
 /* ================= indulás ================= */
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){applyTheme();flush();if(!live)connect();changed();tokenTries=0;setTimeout(registerToken,1500);checkUpdate()}else if(!AU.paused)AU.pause()});
 render();
-if(cfg.db&&cfg.sp&&auth.rt){connect();flush();changed();setMorning();setTimeout(checkUpdate,4000);setTimeout(()=>{if(!sheetClose&&!page)showNews()},900)}
+if(cfg.db&&cfg.sp&&auth.rt){connect();flush();changed();setTimeout(checkUpdate,4000);setTimeout(()=>{if(!sheetClose&&!page)showNews()},900)}
 else LSset("cd.clog",CHANGELOG[0].n);
 setInterval(()=>{if(cfg.db&&auth.rt&&(!live||Date.now()-connT>50*60000))connect()},30000); // 50 percenként friss belépőjeggyel
 setInterval(()=>{if(auth.rt&&!document.hidden)changed()},60000); // "5 perce járt itt", hátralévő idők

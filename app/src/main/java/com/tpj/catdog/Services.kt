@@ -49,6 +49,13 @@ class FcmService : FirebaseMessagingService() {
             )
         }
         val fromName = d["fromName"] ?: Prefs.name(this, from)
+        if (type == "pet" || type == "heart") {
+            Love.received(this, from, fromName, type, d["n"]?.toIntOrNull() ?: 1)
+            CatWidget.animate(this, null)
+            Thread.sleep(5000)
+            CatWidget.stopAnim(this)
+            return
+        }
         if (type == "draw") {
             val img = d["img"] ?: ""
             val bmp = Drawing.fetch(this, img)
@@ -159,42 +166,62 @@ class Morning : BroadcastReceiver() {
         return if (c == 200 && t.startsWith("{")) JSONObject(t) else JSONObject()
     }
 
+    /** A közös reggeli kártya a chatbe (naponta egy, kötött azonosítóval) és az értesítés, ami megnyitja. */
     private fun build(ctx: Context) {
         val me = Prefs.str(ctx, "me")
+        val b = Prefs.base(ctx) ?: return
         if (me.isEmpty()) return
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val lines = ArrayList<String>()
+        val items = org.json.JSONArray()
+        fun nm(id: String) = if (id == me) "Te" else Prefs.name(ctx, id)
         val days = obj(ctx, "days.json")
         for (k in days.keys()) {
             val d = days.optJSONObject(k) ?: continue
             val date = d.optString("date")
-            if (date == today || (d.optBoolean("yearly") && date.length == 10 && date.substring(5) == today.substring(5))) lines.add("Ma van: " + d.optString("title"))
+            if (date == today || (d.optBoolean("yearly") && date.length == 10 && date.substring(5) == today.substring(5) && today >= date)) {
+                lines.add("Ma van: " + d.optString("title"))
+                items.put(JSONObject().put("k", "day").put("id", k).put("title", d.optString("title")))
+            }
         }
-        val ev = ArrayList<Pair<String, String>>()
+        val ev = ArrayList<JSONObject>()
         val events = obj(ctx, "events.json")
         for (k in events.keys()) {
             val e = events.optJSONObject(k) ?: continue
-            if (e.optString("date") != today) continue
-            val who = e.optString("who")
-            if (who.isNotEmpty() && who != "all" && who != me) continue
-            ev.add(Pair(e.optString("time"), (if (e.optString("time").isNotEmpty()) e.optString("time") + " " else "") + e.optString("title")))
+            if (e.optString("date") == today) ev.add(JSONObject().put("k", "ev").put("id", k).put("title", e.optString("title")).put("time", e.optString("time")).put("who", e.optString("who").ifEmpty { "all" }))
         }
-        ev.sortedBy { it.first }.forEach { lines.add(it.second) }
-        val mine = ArrayList<String>()
+        for (e in ev.sortedBy { it.optString("time") }) {
+            val who = e.optString("who")
+            lines.add((if (e.optString("time").isNotEmpty()) e.optString("time") + " " else "") + e.optString("title") + (if (who != "all" && who != me) " (" + nm(who) + ")" else ""))
+            items.put(e)
+        }
         val tasks = obj(ctx, "tasks.json")
+        val byWho = LinkedHashMap<String, ArrayList<String>>()
+        val ts = ArrayList<JSONObject>()
         for (k in tasks.keys()) {
             val t = tasks.optJSONObject(k) ?: continue
             if (t.optString("status") == "done" || t.optString("status") == "declined") continue
-            if (t.optString("to") != me && t.optString("to") != "all") continue
             val due = t.optString("due")
             if (due.isEmpty() || due > today) continue
-            mine.add(t.optString("title"))
+            ts.add(JSONObject().put("k", "task").put("id", k).put("title", t.optString("title")).put("time", t.optString("time")).put("to", t.optString("to")).put("late", due < today))
         }
-        if (mine.isNotEmpty()) lines.add("Feladat: " + mine.joinToString(", "))
-        val meal = obj(ctx, "menu/$today.json").optString("name")
-        if (meal.isNotEmpty()) lines.add("Vacsora: $meal")
-        if (yearAgo(ctx)) lines.add("Egy éve ezen a napon fotót küldtetek. Nézzétek meg az Emlékek között.")
+        for (t in ts.sortedBy { it.optString("time").ifEmpty { "99" } }) {
+            items.put(t)
+            byWho.getOrPut(t.optString("to")) { ArrayList() }.add(t.optString("title"))
+        }
+        for ((w, l) in byWho) lines.add((if (w == "all") "Közös" else nm(w)) + ": " + l.joinToString(", "))
+        val menu = obj(ctx, "menu/$today.json")
+        val meal = menu.optString("name")
+        if (meal.isNotEmpty()) {
+            lines.add("Vacsora: $meal")
+            items.put(JSONObject().put("k", "meal").put("id", menu.optString("mealId")).put("title", meal))
+        }
+        val yr = yearAgo(ctx)
+        if (yr) lines.add("Egy éve ezen a napon fotót küldtetek. Nézzétek meg az Emlékek között.")
         if (lines.isEmpty()) return // üres napon nem zavar
+        val url = Net.au(ctx, "$b/chat/day_$today.json")
+        val (gc, gb) = Net.http("GET", url)
+        if (gc == 200 && gb == "null") Net.http("PUT", url, JSONObject().put("type", "day").put("d", today).put("t", System.currentTimeMillis()).put("items", items).put("yr", yr).toString())
         Notif.show(ctx, "morning", "Jó reggelt!", lines.joinToString("\n"), 4444, from = Prefs.partner(ctx))
     }
 
@@ -254,13 +281,19 @@ class ReplyReceiver : BroadcastReceiver() {
     }
 }
 
-/** A widget gombjai (megrezgetés az app megnyitása nélkül). */
+/** A widget gombjai az app megnyitása nélkül: megrezgetés, simogatás, szív. */
 class WidgetAction : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action != ACTION_BUZZ) return
+        when (intent.action) {
+            ACTION_BUZZ -> buzz(ctx)
+            ACTION_PET -> love(ctx, "pet")
+            ACTION_HEART -> love(ctx, "heart")
+        }
+    }
+
+    private fun buzz(ctx: Context) {
         val pending = goAsync()
-        Prefs.put(ctx, "wNote" to "Rezgetés küldése…")
-        CatWidget.render(ctx)
+        CatWidget.note(ctx, "Rezgetés küldése…")
         thread {
             try {
                 val pat = Prefs.str(ctx, "buzzPattern").ifEmpty { "short" }
@@ -273,8 +306,37 @@ class WidgetAction : BroadcastReceiver() {
                         .put("from", me).put("fromName", myName).put("sp", Prefs.str(ctx, "sp"))
                 )
                 Notif.vibrate(ctx, longArrayOf(0, 60, 80, 60))
-                Prefs.put(ctx, "wNote" to if (ok) "Megrezgetted" else "Nem sikerült, nincs internet?")
-                CatWidget.render(ctx)
+                CatWidget.note(ctx, if (ok) "Megrezgetted" else "Nem sikerült, nincs internet?")
+                Thread.sleep(3500)
+                CatWidget.clearNote(ctx)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    /** Simogatás / szív: az állat azonnal reagál; a gyors egymás utáni koppintások egy értesítésben mennek el. */
+    private fun love(ctx: Context, kind: String) {
+        val pending = goAsync()
+        val pet = Prefs.pet(ctx, Prefs.partner(ctx))
+        val mySeq = synchronized(LOCK) { seq++; count[kind] = (count[kind] ?: 0) + 1; seq }
+        CatWidget.animate(ctx, if (kind == "heart") "Szív elküldve" else "Megsimogattad")
+        if (kind == "heart") Notif.vibrateSoft(ctx, longArrayOf(0, 40, 90, 70), 160)
+        else Notif.vibrateSoft(ctx, when (pet) {
+            "cat" -> LongArray(41) { if (it == 0) 0L else if (it % 2 == 1) 55L else 28L } // dorombolás
+            "dog" -> LongArray(13) { if (it == 0) 0L else if (it % 2 == 1) 45L else 190L } // farokcsóválás
+            else -> longArrayOf(0, 35, 160, 35, 160, 35)
+        }, if (pet == "cat") 70 else 110)
+        thread {
+            try {
+                Thread.sleep(1500)
+                var todo: Map<String, Int> = emptyMap()
+                synchronized(LOCK) { if (seq == mySeq) { todo = HashMap(count); count.clear() } }
+                val me = Prefs.str(ctx, "me")
+                val myName = Prefs.name(ctx, me).ifEmpty { "Valaki" }
+                for ((k, n) in todo) Push.send(ctx, Prefs.otherTokens(ctx), JSONObject().put("type", k).put("n", n)
+                    .put("title", myName).put("body", Love.text(myName, k, n)).put("from", me).put("fromName", myName).put("sp", Prefs.str(ctx, "sp")))
+                if (todo.isNotEmpty()) { Thread.sleep(2800); if (synchronized(LOCK) { seq == mySeq }) CatWidget.stopAnim(ctx) }
             } finally {
                 pending.finish()
             }
@@ -283,6 +345,36 @@ class WidgetAction : BroadcastReceiver() {
 
     companion object {
         const val ACTION_BUZZ = "com.tpj.catdog.BUZZ"
+        const val ACTION_PET = "com.tpj.catdog.PET"
+        const val ACTION_HEART = "com.tpj.catdog.HEART"
+        private val LOCK = Any()
+        private var seq = 0
+        private val count = HashMap<String, Int>()
+    }
+}
+
+/** Beérkező simogatás és szív: csendes értesítés, és 3 óráig (vagy a következő üzenetig) látszik a widgeten. */
+object Love {
+    fun text(name: String, kind: String, n: Int) = when {
+        kind == "heart" && n > 1 -> "$name $n szívet küldött"
+        kind == "heart" -> "$name szívet küldött"
+        n > 2 -> "$name sokat simogatott"
+        else -> "$name megsimogatott"
+    }
+
+    fun received(ctx: Context, from: String, name: String, kind: String, n: Int) {
+        val now = System.currentTimeMillis()
+        val p = Prefs.get(ctx)
+        val same = p.getString("loveKind", "") == kind && p.getString("loveFrom", "") == from && now - p.getLong("loveT", 0L) < 3600000L
+        val sum = (if (same) p.getInt("loveN", 0) else 0) + n.coerceIn(1, 99)
+        Prefs.put(ctx, "loveKind" to kind, "loveFrom" to from, "loveT" to now, "loveN" to sum)
+        Notif.showLove(ctx, from, text(name, kind, sum))
+    }
+
+    fun active(ctx: Context): Boolean {
+        val p = Prefs.get(ctx)
+        val t = p.getLong("loveT", 0L)
+        return t > p.getLong("lastTime", 0L) && System.currentTimeMillis() - t < 3 * 3600000L
     }
 }
 
@@ -363,7 +455,7 @@ class CatWidget : AppWidgetProvider() {
                             val k2 = o.keys()
                             while (k2.hasNext()) {
                                 val m = o.optJSONObject(k2.next()) ?: continue
-                                if (m.optString("from") != me && m.optLong("t") > seen) unread++
+                                if (m.optString("from") != me && m.optString("type") != "day" && m.optLong("t") > seen) unread++
                             }
                             Prefs.put(ctx, "unread" to unread)
                         }
@@ -419,11 +511,32 @@ class CatWidget : AppWidgetProvider() {
             }
         }
 
+        fun note(ctx: Context, t: String) { Prefs.put(ctx, "wNote" to t, "wNoteT" to System.currentTimeMillis()); render(ctx) }
+        fun clearNote(ctx: Context) { Prefs.put(ctx, "wNote" to null); render(ctx) }
+
+        /** Az állat megmozdul (4 képkocka körbe), közben rövid visszajelzés a szöveg helyén. */
+        fun animate(ctx: Context, note: String?) {
+            Prefs.put(ctx, "wAnimT" to System.currentTimeMillis(), "wNote" to note, "wNoteT" to System.currentTimeMillis())
+            render(ctx)
+        }
+        fun stopAnim(ctx: Context) { Prefs.put(ctx, "wAnimT" to 0L, "wNote" to null); render(ctx) }
+
+        private fun frames(pet: String) = when (pet) {
+            "cat" -> intArrayOf(R.drawable.anim_cat0, R.drawable.anim_cat1, R.drawable.anim_cat2, R.drawable.anim_cat3)
+            "bunny" -> intArrayOf(R.drawable.anim_bunny0, R.drawable.anim_bunny1, R.drawable.anim_bunny2, R.drawable.anim_bunny3)
+            else -> intArrayOf(R.drawable.anim_dog0, R.drawable.anim_dog1, R.drawable.anim_dog2, R.drawable.anim_dog3)
+        }
+
         fun render(ctx: Context) {
             try {
                 val mgr = AppWidgetManager.getInstance(ctx)
                 val ids = mgr.getAppWidgetIds(ComponentName(ctx, CatWidget::class.java))
-                if (ids.isEmpty()) return
+                if (ids.isNotEmpty()) mgr.updateAppWidget(ids, build(ctx))
+            } catch (e: Exception) {
+            }
+        }
+
+        fun build(ctx: Context): RemoteViews {
                 val v = RemoteViews(ctx.packageName, R.layout.catdog_widget)
                 val p = Prefs.get(ctx)
                 val joined = Prefs.base(ctx) != null
@@ -433,12 +546,24 @@ class CatWidget : AppWidgetProvider() {
                 val text = p.getString("lastText", "") ?: ""
                 val time = p.getLong("lastTime", 0L)
                 val unread = p.getInt("unread", 0)
-                val note = p.getString("wNote", "") ?: ""
+                val now = System.currentTimeMillis()
+                val note = if (now - p.getLong("wNoteT", 0L) < 15000) p.getString("wNote", "") ?: "" else ""
+                val anim = now - p.getLong("wAnimT", 0L) < 8000
+                val love = Love.active(ctx)
                 val drawing = if ((p.getString("wDraw", "") ?: "").isNotEmpty()) Drawing.load(ctx) else null
                 val pet = if (who.isEmpty()) "cat" else Prefs.pet(ctx, who)
                 val moodKey = if (who.isEmpty()) "" else Prefs.mood(ctx, who)
                 if (drawing != null) v.setImageViewBitmap(R.id.w_pet, drawing)
-                else v.setImageViewResource(R.id.w_pet, Notif.petRes(pet, moodKey))
+                else v.setImageViewResource(R.id.w_pet, Notif.petRes(pet, if (love) "love" else moodKey))
+                v.setViewVisibility(R.id.w_pet, if (anim) android.view.View.GONE else android.view.View.VISIBLE)
+                v.setViewVisibility(R.id.w_anim, if (anim) android.view.View.VISIBLE else android.view.View.GONE)
+                v.removeAllViews(R.id.w_anim)
+                if (anim) {
+                    val f = frames(pet)
+                    val av = RemoteViews(ctx.packageName, R.layout.widget_anim)
+                    intArrayOf(R.id.w_a0, R.id.w_a1, R.id.w_a2, R.id.w_a3).forEachIndexed { i, id -> av.setImageViewResource(id, f[i]) }
+                    v.addView(R.id.w_anim, av)
+                }
                 // háttér: az állat színe / áttetsző / átlátszó
                 val clear = p.getString("wStyle", "cream") == "clear"
                 v.setInt(R.id.w_root, "setBackgroundResource", when (p.getString("wStyle", "cream")) {
@@ -452,12 +577,13 @@ class CatWidget : AppWidgetProvider() {
                 v.setTextColor(R.id.w_meta, soft)
                 v.setTextColor(R.id.w_line, soft)
                 val moodName = when (moodKey) { "happy" -> "boldog"; "love" -> "szerelmes"; "tired" -> "fáradt"; "hungry" -> "éhes"; "sad" -> "szomorú"; else -> "" }
-                v.setTextViewText(R.id.w_meta, listOf(whoName + (if (moodName.isNotEmpty()) " ($moodName)" else ""), ago(time)).filter { it.isNotBlank() }.joinToString(", "))
+                v.setTextViewText(R.id.w_meta, listOf(whoName + (if (moodName.isNotEmpty()) " ($moodName)" else ""), ago(if (love) p.getLong("loveT", 0L) else time)).filter { it.isNotBlank() }.joinToString(", "))
                 v.setTextViewText(
                     R.id.w_msg,
                     when {
                         note.isNotEmpty() -> note
                         !joined -> "Nyisd meg az appot, és lépj be"
+                        love -> Love.text(Prefs.name(ctx, p.getString("loveFrom", "") ?: ""), p.getString("loveKind", "") ?: "", p.getInt("loveN", 1))
                         text.isNotEmpty() -> text
                         whoName.isNotEmpty() -> "Még nincs üzenet"
                         else -> "Várjuk a párod"
@@ -474,7 +600,8 @@ class CatWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.w_line, lines.joinToString("\n"))
                 v.setViewVisibility(R.id.w_line, if (lines.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
                 val n = p.getInt("wList", 0)
-                v.setTextViewText(R.id.w_listn, if (n > 0) "Lista: $n" else "Lista")
+                v.setTextViewText(R.id.w_listn, n.toString())
+                v.setViewVisibility(R.id.w_listn, if (n > 0) android.view.View.VISIBLE else android.view.View.GONE)
                 v.setTextViewText(R.id.w_unread, if (unread > 9) "9+" else unread.toString())
                 v.setViewVisibility(R.id.w_unread, if (unread > 0) android.view.View.VISIBLE else android.view.View.GONE)
 
@@ -483,24 +610,17 @@ class CatWidget : AppWidgetProvider() {
                     Intent(ctx, MainActivity::class.java).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
-                val buzzPi = PendingIntent.getBroadcast(
-                    ctx, 7, Intent(ctx, WidgetAction::class.java).setAction(WidgetAction.ACTION_BUZZ),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                fun act(a: String, code: Int): PendingIntent = PendingIntent.getBroadcast(
+                    ctx, code, Intent(ctx, WidgetAction::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
-                v.setOnClickPendingIntent(R.id.w_buzz, buzzPi)
+                v.setOnClickPendingIntent(R.id.w_buzz, act(WidgetAction.ACTION_BUZZ, 7))
+                v.setOnClickPendingIntent(R.id.w_heart, act(WidgetAction.ACTION_HEART, 8))
+                // rajznál a képre koppintva a chat nyílik, egyébként simogatás
+                v.setOnClickPendingIntent(R.id.w_petbox, if (drawing != null) open("chat", 12) else act(WidgetAction.ACTION_PET, 10))
                 v.setOnClickPendingIntent(R.id.w_root, open("chat", 12))
                 v.setOnClickPendingIntent(R.id.w_line, open("cal", 13))
                 v.setOnClickPendingIntent(R.id.w_list, open("cart", 14))
-                mgr.updateAppWidget(ids, v)
-                if (note.isNotEmpty()) {
-                    // a visszajelzés pár másodperc múlva eltűnik
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        Prefs.put(ctx, "wNote" to null)
-                        render(ctx)
-                    }, 4000)
-                }
-            } catch (e: Exception) {
-            }
+                return v
         }
     }
 }

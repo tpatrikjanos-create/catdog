@@ -125,6 +125,7 @@ class MainActivity : Activity() {
         super.onResume()
         Prefs.put(this, "unread" to 0, "wDraw" to null, "nHist" to null)
         NotificationManagerCompat.from(this).cancel(Notif.CHAT_ID)
+        NotificationManagerCompat.from(this).cancel(Notif.LOVE_ID)
         CatWidget.refresh(this)
         web.evaluateJavascript("window.applyTheme&&applyTheme()", null)
     }
