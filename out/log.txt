@@ -1,0 +1,116 @@
+Performing Streamed Install
+Success
+Stopping: com.tpj.catdog
+Starting: Intent { cmp=com.tpj.catdog/.SmokeActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.tpj.catdog/.SmokeActivity
+TotalTime: 1928
+WaitTime: 1951
+Complete
+    createTime: 12-30 06:51:00.337, startTime: 12-30 06:51:00.339, endTime: 12-30 06:51:02.004, durationMs: 1668, status: finished, effect: Mono{mEffect=Composed{segments=[Step{amplitude=0.0, frequencyHz=0.0, duration=0}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}, Step{amplitude=0.27450982, frequencyHz=0.0, duration=55}, Step{amplitude=0.0, frequencyHz=0.0, duration=28}], repeat=-1}}, originalEffect: null, scale: 0.00, callerInfo: CallerInfo{ attrs=VibrationAttributes: Usage=TOUCH Audio Usage= USAGE_ASSISTANCE_SONIFICATION Flags=0, uid=10192, displayId=-1, opPkg=com.tpj.catdog, reason=null}
+content-desc="Szívet küldök" checkable="false" checked="false" clickable="true" enabled="true" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[717,657][833,773]"
+content-desc="Szívet küldök" checkable="false" checked="false" clickable="true" enabled="true" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[533,1102][649,1218]"
+Stopping: com.tpj.catdog
+Starting: Intent { cmp=com.tpj.catdog/.SmokeActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.tpj.catdog/.SmokeActivity
+TotalTime: 1558
+WaitTime: 1562
+Complete
+Stopping: com.tpj.catdog
+Starting: Intent { cmp=com.tpj.catdog/.SmokeActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.tpj.catdog/.SmokeActivity
+TotalTime: 1590
+WaitTime: 1599
+Complete
+Starting: Intent { cmp=com.tpj.catdog/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.google.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity
+TotalTime: 2283
+WaitTime: 2289
+Complete
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{35e9fe5 com.android.carrierconfig.auto_generated_rro_product__/10064} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{4200aba com.android.providers.partnerbookmarks/10101} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{ac56d6b com.android.wallpaper.livepicker/10090} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{92860c8 com.android.providers.telephony.auto_generated_rro_product__/10062} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{65e5561 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{e341886 com.google.mainline.adservices/10136} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{94b7547 com.android.imsserviceentitlement/10117} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{ec6c174 com.google.android.healthconnect.controller/10174} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{d49e69d com.android.internal.emulation.pixel_2_xl/10016} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{7293712 com.android.internal.emulation.pixel_3_xl/10056} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{5401ee3 com.android.internal.emulation.pixel_4_xl/10047} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{c4880e0 com.android.internal.emulation.pixel_fold/10006} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{f634f99 com.android.bookmarkprovider/10114} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{8dfb25e com.google.android.overlay.pixelconfigcommon/10014} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{24bc63f com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10050} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{464cb0c com.android.systemui.emulation.pixel_3a/10013} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{c104c55 com.android.systemui.emulation.pixel_4a/10000} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{8f0966a com.android.systemui.emulation.pixel_6a/10042} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{c40875b com.android.systemui.emulation.pixel_7a/10017} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{b3759c6 com.google.android.settings.intelligence/10118} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{95463d6 com.google.android.projection.gearhead/10123} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{c198bf8 com.google.android.uwb.resources/10180} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{b7e5d81 com.android.cts.ctsshim/10177} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{95658d1 com.google.android.wifi.resources/10187} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{b79af36 com.google.android.wifi.dialog/10188} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{ff63e37 com.google.android.apps.wallpaper/10160} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{8576fa4 com.google.android.odad/10121} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{e16b10d com.android.settings.auto_generated_rro_product__/10028} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{6a988c2 com.android.internal.systemui.navbar.gestural/10051} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{62f1885 com.google.android.apps.youtube.music/10156} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{5e686d3 com.android.bluetoothmidiservice/10106} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{a6de210 com.android.storagemanager.auto_generated_rro_product__/10026} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{e68ed7 com.google.android.cellbroadcastreceiver/10184} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{40a5109 com.android.phone.auto_generated_rro_product__/10061} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{30b6f0e android.auto_generated_rro_product__/10069} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{a88bd2f com.android.internal.systemui.navbar.gestural_narrow_back/10052} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{9e809e2 com.google.android.inputmethod.latin/10140} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{7370f3c android.auto_generated_rro_vendor__/10075} BLOCKED
+12-30 06:51:25.728   519  2732 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{d7df4c5 com.google.android.apps.restore/10120} BLOCKED
+12-30 06:51:25.750  5126  5126 W com.tpj.catdog: Accessing hidden method Landroid/os/Trace;->isTagEnabled(J)Z (unsupported, reflection, allowed)
+12-30 06:51:25.750  5126  5126 W com.tpj.catdog: Accessing hidden method Landroid/os/Trace;->traceBegin(JLjava/lang/String;)V (unsupported, reflection, allowed)
+12-30 06:51:25.750  5126  5126 W com.tpj.catdog: Accessing hidden method Landroid/os/Trace;->traceEnd(J)V (unsupported, reflection, allowed)
+12-30 06:51:25.750  5126  5126 W com.tpj.catdog: Accessing hidden method Landroid/os/Trace;->asyncTraceBegin(JLjava/lang/String;I)V (unsupported, reflection, allowed)
+12-30 06:51:25.750  5126  5126 W com.tpj.catdog: Accessing hidden method Landroid/os/Trace;->asyncTraceEnd(JLjava/lang/String;I)V (unsupported, reflection, allowed)
+12-30 06:51:25.794  5126  5165 I cr_VariationsUtils: Failed reading seed file "/data/user/0/com.tpj.catdog/app_webview/variations_seed_new"
+12-30 06:51:25.796  5126  5165 I cr_VariationsUtils: Failed reading seed file "/data/user/0/com.tpj.catdog/app_webview/variations_seed"
+12-30 06:51:25.842   519   548 I ActivityManager: Start proc 5173:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.tpj.catdog/org.chromium.content.app.SandboxedProcessService0:0}
+12-30 06:51:25.882  5173  5173 I cr_WebViewApkApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-30 06:51:25.940   519  2288 D ConnectivityService: requestNetwork for uid/pid:10192/5126 activeRequest: null callbackRequest: 117 [NetworkRequest [ REQUEST id=118, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.tpj.catdog UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-30 06:51:25.957   519   752 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=118, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.tpj.catdog UnderlyingNetworks: Null] ]
+12-30 06:51:25.957   519   752 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=118, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.tpj.catdog UnderlyingNetworks: Null] ]
+12-30 06:51:25.957   519   752 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=118, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.tpj.catdog UnderlyingNetworks: Null] ]
+12-30 06:51:25.957   519   752 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=118, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.tpj.catdog UnderlyingNetworks: Null] ]
+12-30 06:51:25.977   519   548 I ActivityManager: Start proc 5209:com.google.android.webview:webview_apk/u0a133 for service {com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+12-30 06:51:26.070   830   863 V WindowManagerShell: Transition requested: android.os.BinderProxy@f2bd1c1 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=11 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.tpj.catdog/.MainActivity } baseActivity=ComponentInfo{com.tpj.catdog/com.tpj.catdog.MainActivity} topActivity=ComponentInfo{com.google.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity} origActivity=null realActivity=ComponentInfo{com.tpj.catdog/com.tpj.catdog.MainActivity} numActivities=2 lastActiveTime=74101 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@bd74d66} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{72538a7 com.android.permissioncontroller.permission.ui.GrantPermissionsActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-30 06:51:26.184   519  1705 D CoreBackPreview: Window{1014b6 u0 com.tpj.catdog/com.tpj.catdog.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@51e64af, mPriority=0, mIsAnimationCallback=false}
+12-30 06:51:26.552   519  2288 W InputManager-JNI: Input channel object '4798deb Splash Screen com.tpj.catdog (client)' was disposed without first being removed with the input manager!
+12-30 06:51:26.554   519  1862 D CoreBackPreview: Window{4798deb u0 Splash Screen com.tpj.catdog EXITING}: Setting back callback null
+12-30 06:51:26.696  5209  5244 W cr_AWNetworkFetcherTask: 	at org.chromium.android_webview.nonembedded.NetworkFetcherTask.download(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-30 06:51:26.946  5126  5154 W com.tpj.catdog: Long monitor contention with owner Firebase-Messaging-Init (5144) at com.google.android.gms.tasks.Task com.google.firebase.messaging.RequestDeduplicator.getOrStartGetTokenRequest(java.lang.String, com.google.firebase.messaging.RequestDeduplicator$GetTokenRequest)(RequestDeduplicator.java:77) waiters=0 in com.google.android.gms.tasks.Task com.google.firebase.messaging.RequestDeduplicator.getOrStartGetTokenRequest(java.lang.String, com.google.firebase.messaging.RequestDeduplicator$GetTokenRequest) for 1.241s
+12-30 06:51:27.129   519   537 V WindowManager: Sent Transition #13 createdAt=12-30 06:51:26.062 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=11 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.tpj.catdog/.MainActivity } baseActivity=ComponentInfo{com.tpj.catdog/com.tpj.catdog.MainActivity} topActivity=ComponentInfo{com.google.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity} origActivity=null realActivity=ComponentInfo{com.tpj.catdog/com.tpj.catdog.MainActivity} numActivities=2 lastActiveTime=74101 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{289031d Task{2ee83cf #11 type=standard A=10192:com.tpj.catdog}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{6f9e9ac com.android.permissioncontroller.permission.ui.GrantPermissionsActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-30 06:51:30.628  1042  1042 D CarrierSvcBindHelper: onHandleForceStop: [com.tpj.catdog]
+12-30 06:51:30.857   519  2820 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{91946e8 com.google.android.settings.intelligence/10118} BLOCKED
+12-30 06:51:31.677  5126  5436 D ProfileInstaller: Installing profile for com.tpj.catdog
+12-30 06:51:34.235   831   831 D PersistedStoragePackageUninstalledReceiver: Received android.intent.action.PACKAGE_DATA_CLEARED for com.tpj.catdog for u0
+12-30 06:51:34.244   519   570 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{54824f0 com.google.android.apps.messaging/10130} BLOCKED
+12-30 06:51:34.246   519   570 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{c990a69 com.google.android.as/10124} BLOCKED
+12-30 06:51:34.246   519   570 I AppsFilter: interaction: PackageSetting{ccf6b72 com.tpj.catdog/10192} -> PackageSetting{2e3767 com.google.android.contacts/10154} BLOCKED
+12-30 06:51:34.583  1623  2357 D MediaProvider: Deleted 0 Android/media items belonging to com.tpj.catdog on /data/user/0/com.google.android.providers.media.module/databases/external.db
+12-30 06:51:34.598  1623  2357 D MediaGrants: Removed 0 media_grants for 0 user for com.tpj.catdog. Reason: Package orphaned
+12-30 06:51:35.150  1466  1503 I Icing   : doRemovePackageData com.tpj.catdog
+12-30 06:51:38.783   519  2647 I ActivityManager: Killing 5126:com.tpj.catdog/u0a192 (adj 101): depends on provider com.google.android.gms/.fonts.provider.FontsProvider in dying proc com.google.android.gms.persistent (adj -10000)
+12-30 06:51:38.803   519  2808 I WindowManager: WIN DEATH: Window{1014b6 u0 com.tpj.catdog/com.tpj.catdog.MainActivity}
+12-30 06:51:38.803   519  2808 W InputManager-JNI: Input channel object '1014b6 com.tpj.catdog/com.tpj.catdog.MainActivity (client)' was disposed without first being removed with the input manager!
+12-30 06:51:38.805   519   759 D ConnectivityService: releasing NetworkRequest [ REQUEST id=118, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.tpj.catdog UnderlyingNetworks: Null] ] (release request)
+12-30 06:51:38.811   519   590 W ActivityManager: Exception when unbinding service com.tpj.catdog/org.chromium.content.app.SandboxedProcessService0:0
+12-30 06:51:38.812   519   590 I ActivityManager: Killing 5173:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a192i0 (adj 900): isolated not needed
+12-30 06:51:38.812   519   590 W ActivityTaskManager: Force removing ActivityRecord{a27ac2e u0 com.tpj.catdog/.MainActivity t11}: app died, no saved state
+12-30 06:51:41.907  5661  5953 D StrictMode: 	at org.chromium.net.AndroidNetworkLibrary.verifyServerCertificates(:com.google.android.gms.dynamite_cronetdynamite@231818047@23.18.18 (190800-0):1)
+12-30 06:51:41.908  5661  5953 D StrictMode: 	at org.chromium.net.AndroidNetworkLibrary.verifyServerCertificates(:com.google.android.gms.dynamite_cronetdynamite@231818047@23.18.18 (190800-0):1)
